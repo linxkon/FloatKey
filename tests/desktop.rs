@@ -44,7 +44,7 @@ fn dimensions(hwnd: HWND) -> (i32, i32) {
 }
 fn click(hwnd: HWND) {
     let (w, h) = dimensions(hwnd);
-    let point = (((h * 2 / 3) << 16) | (w / 2)) as isize;
+    let point = (((h * 3 / 4) << 16) | (w / 2)) as isize;
     // Deliver cursor and button messages together without moving the physical mouse.
     unsafe {
         for (msg, down) in [(WM_LBUTTONDOWN, 1), (WM_LBUTTONUP, 0)] {
@@ -82,8 +82,15 @@ fn exercise(with_input: bool) {
         let layouts = dir.join("layouts");
         fs::create_dir(&layouts).unwrap();
         let file = layouts.join("test.json");
-        let layout = r#"{"name":"Test","width":0.6,"height":0.4,"opacity":1,"rows":[[{"label":"Hide","action":"hide"}]]}"#;
-        fs::write(&file, layout).unwrap();
+        // On tall portrait screens even the minimum height ratio can hit the
+        // one-row height cap. Vary the row count to make reloads observable.
+        let row = r#"[{"label":"Hide","action":"hide"}]"#;
+        let compact =
+            format!(r#"{{"name":"Test","width":0.6,"height":0.08,"opacity":1,"rows":[{row}]}}"#);
+        let layout = format!(
+            r#"{{"name":"Test","width":0.6,"height":0.4,"opacity":1,"rows":[{row},{row}]}}"#
+        );
+        fs::write(&file, &layout).unwrap();
         let child = Command::new(env!("CARGO_BIN_EXE_floatkey"))
             .env("FLOATKEY_HOME", &dir)
             .env("FLOATKEY_TEST", "1")
@@ -105,6 +112,14 @@ fn exercise(with_input: bool) {
             MA_NOACTIVATE as isize
         );
         let initial = dimensions(hwnd);
+        if GetSystemMetrics(SM_CYSCREEN) > GetSystemMetrics(SM_CXSCREEN) {
+            let mut work = RECT::default();
+            assert_ne!(
+                SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut work).cast(), 0),
+                0
+            );
+            assert_eq!(initial.0, work.right - work.left);
+        }
         click(hwnd);
         wait_until(|| dimensions(hwnd).0 < initial.0);
         let ball = dimensions(hwnd);
@@ -119,16 +134,14 @@ fn exercise(with_input: bool) {
         wait_until(|| dimensions(hwnd) == initial);
         fs::write(
             &file,
-            layout
-                .replace("0.4", "0.08")
-                .replace(r#""action":"hide""#, r#""key":"F6""#),
+            compact.replace(r#""action":"hide""#, r#""key":"F6""#),
         )
         .unwrap();
         wait_until(|| dimensions(hwnd).1 < initial.1);
         sleep(Duration::from_millis(200));
         if !with_input {
             // Use a local hide action. This branch never injects input into Windows.
-            fs::write(&file, layout).unwrap();
+            fs::write(&file, &layout).unwrap();
             wait_until(|| dimensions(hwnd) == initial);
             PostMessageW(
                 hwnd,
@@ -192,7 +205,7 @@ fn exercise(with_input: bool) {
         let arrows = layout.replace(r#""action":"hide""#, r#""key":"Right""#);
         fs::write(&file, &arrows).unwrap();
         wait_until(|| dimensions(hwnd) == initial);
-        let key = (((initial.1 * 2 / 3) << 16) | (initial.0 / 2)) as isize;
+        let key = (((initial.1 * 3 / 4) << 16) | (initial.0 / 2)) as isize;
         let messages = || {
             let mut n = 0;
             let mut msg = MSG::default();
@@ -238,12 +251,10 @@ fn exercise(with_input: bool) {
         sleep(Duration::from_millis(100));
         assert_eq!(messages(), 1, "resume after reconnect notification");
         // Verify a text key without putting test data on the clipboard.
-        let text = layout
-            .replace(
-                r#""action":"hide""#,
-                r##""text":"你好🦀","color":"#77cc99""##,
-            )
-            .replace("0.4", "0.08");
+        let text = compact.replace(
+            r#""action":"hide""#,
+            r##""text":"你好🦀","color":"#77cc99""##,
+        );
         fs::write(&file, text).unwrap();
         wait_until(|| dimensions(hwnd).1 < initial.1);
         assert_eq!(GetForegroundWindow(), edit);
@@ -268,16 +279,9 @@ fn exercise(with_input: bool) {
         .into_iter()
         .enumerate()
         {
-            let sided = layout.replace(r#""action":"hide""#, &format!(r#""key":"{name}""#));
-            fs::write(
-                &file,
-                if i % 2 == 0 {
-                    sided
-                } else {
-                    sided.replace("0.4", "0.08")
-                },
-            )
-            .unwrap();
+            let base = if i % 2 == 0 { &layout } else { &compact };
+            let sided = base.replace(r#""action":"hide""#, &format!(r#""key":"{name}""#));
+            fs::write(&file, sided).unwrap();
             wait_until(|| (dimensions(hwnd).1 == initial.1) == (i % 2 == 0));
             assert_eq!(GetForegroundWindow(), edit);
             click(hwnd);

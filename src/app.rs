@@ -433,10 +433,15 @@ impl App {
             _ => {}
         }
     }
+    pub fn small_mode(&self) -> bool {
+        self.profile.small
+            || (self.screen.portrait && self.cfg.auto_small && !self.profile.skip_auto_small)
+    }
     fn bounds(&self) -> Bounds {
         self.screen.bounds(
             &self.profile,
             self.layout(),
+            self.small_mode(),
             self.mode == Mode::Ball,
             self.mode == Mode::Settings,
         )

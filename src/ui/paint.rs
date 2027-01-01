@@ -6,14 +6,42 @@ fn bgr(rgb: u32) -> u32 {
     (rgb >> 16) | (rgb & 0x00ff00) | ((rgb & 255) << 16)
 }
 fn premultiply(rgb: u32, a: u32) -> u32 {
-    (a << 24)
-        | ((((rgb & 0xff00ff) * a + 0x800080) >> 8) & 0xff00ff)
-        | ((((rgb & 0xff00) * a + 0x8000) >> 8) & 0xff00)
+    let scale = |v| (v * a + 127) / 255;
+    (a << 24) | (scale(rgb >> 16) << 16) | (scale((rgb >> 8) & 255) << 8) | scale(rgb & 255)
 }
+// Interpolate both color and alpha, keeping premultiplied edges valid over any desktop.
 fn mix(a: u32, b: u32, f: f32) -> u32 {
-    let t = (f.clamp(0., 1.) * 256.) as u32;
-    let channels = |m| (((a & m) * t + (b & m) * (256 - t)) >> 8) & m;
-    channels(0xff00ff) | channels(0xff00)
+    let t = (f.clamp(0., 1.) * 256.).round() as u32;
+    let mask = 0xff00ff;
+    let pair = |x: u32, y: u32| (((x & mask) * t + (y & mask) * (256 - t) + 0x800080) >> 8) & mask;
+    pair(a, b) | (pair(a >> 8, b >> 8) << 8)
+}
+
+// Mirror one corner's pixel coverage into all four corners. Only the one-pixel
+// band along the arc needs blending; the flat interior is left untouched.
+fn round_corners(pixels: &mut [u32], stride: usize, r: Area, radius: f32, behind: u32) {
+    let radius = radius.min(r.w.min(r.h) as f32 * 0.5);
+    let corner = (radius.ceil() as i32).min(r.w.min(r.h) / 2);
+    for y in 0..corner {
+        let dy = radius - y as f32 - 0.5;
+        for x in 0..corner {
+            let dx = radius - x as f32 - 0.5;
+            let coverage = radius + 0.5 - (dx * dx + dy * dy).sqrt();
+            if coverage >= 1.0 {
+                break;
+            }
+            for row in [r.y + y, r.y + r.h - 1 - y] {
+                for col in [r.x + x, r.x + r.w - 1 - x] {
+                    let pixel = &mut pixels[row as usize * stride + col as usize];
+                    *pixel = if coverage <= 0.0 {
+                        behind
+                    } else {
+                        mix(*pixel, behind, coverage)
+                    };
+                }
+            }
+        }
+    }
 }
 
 pub struct Canvas {
@@ -23,6 +51,7 @@ pub struct Canvas {
     pub w: i32,
     pub h: i32,
     fonts: HashMap<(i32, bool), HFONT>,
+    buttons: Vec<Area>,
 }
 impl Canvas {
     pub fn new(w: i32, h: i32) -> std::io::Result<Self> {
@@ -60,6 +89,7 @@ impl Canvas {
                 w,
                 h,
                 fonts: HashMap::new(),
+                buttons: Vec::new(),
             })
         }
     }
@@ -86,22 +116,10 @@ impl Canvas {
             SelectObject(self.dc, *f);
         }
     }
-    fn fill(&self, r: Area, color: u32, radius: i32) {
+    fn fill(&self, r: Area, color: u32) {
         unsafe {
             SetDCBrushColor(self.dc, bgr(color));
-            if radius == 0 {
-                Rectangle(self.dc, r.x, r.y, r.x + r.w + 1, r.y + r.h + 1);
-            } else {
-                RoundRect(
-                    self.dc,
-                    r.x,
-                    r.y,
-                    r.x + r.w + 1,
-                    r.y + r.h + 1,
-                    radius * 2,
-                    radius * 2,
-                );
-            }
+            Rectangle(self.dc, r.x, r.y, r.x + r.w + 1, r.y + r.h + 1);
         }
     }
     fn text(&mut self, item: &Item, fg: u32) {
@@ -111,10 +129,16 @@ impl Canvas {
             return;
         }
         let size = item.font.min(r.h * 7 / 10).max(6);
-        self.font(size, item.bold);
+        let key = matches!(item.hit, Hit::Key(_));
+        self.font(size, item.bold || key);
         unsafe {
             let mut extent = SIZE::default();
             GetTextExtentPoint32W(self.dc, s.as_ptr(), s.len() as i32, &mut extent);
+            // On narrow keys try regular weight before reducing the font size.
+            if key && !item.bold && extent.cx > r.w - 6 {
+                self.font(size, false);
+                GetTextExtentPoint32W(self.dc, s.as_ptr(), s.len() as i32, &mut extent);
+            }
 
             let mut current = ((r.w - 7) * size / extent.cx.max(1)).clamp(7, size.max(7));
             if extent.cx > r.w - 6 {
@@ -150,7 +174,11 @@ impl Canvas {
         let ball = app.mode == Mode::Ball;
         let keyboard = app.mode == Mode::Keys;
         let d = app.screen.factor();
-        let radius = (c.radius as f32 * d).round() as i32;
+        let radius = if ball {
+            b.w as f32 * 0.5
+        } else {
+            c.radius as f32 * d
+        };
         let r = Area {
             x: 0,
             y: 0,
@@ -158,11 +186,8 @@ impl Canvas {
             h: b.h,
         };
         let bg = if ball { p.accent } else { p.bg };
-        // Black is reserved for the transparent outside of the rounded panel.
-        unsafe {
-            PatBlt(self.dc, 0, 0, b.w, b.h, BLACKNESS);
-        }
-        self.fill(r, bg, if ball { r.w / 2 } else { radius * 3 / 2 });
+        self.buttons.clear();
+        self.fill(r, bg);
         for (i, item) in items.iter().enumerate() {
             let (mut base, mut ink) = match item.tone {
                 Tone::Flat => (bg, p.text),
@@ -174,8 +199,8 @@ impl Canvas {
                 Tone::Title => (bg, p.accent),
                 Tone::Ball => (p.bg, p.accent),
                 Tone::Custom(rgb) => {
-                    // Keep the panel color key and transparent black out of custom fills.
-                    let fill = if rgb == bg || rgb == 0 { rgb ^ 1 } else { rgb };
+                    // Keep the panel color key out of custom fills.
+                    let fill = if rgb == bg { rgb ^ 1 } else { rgb };
                     let y = 299 * (rgb >> 16) + 587 * ((rgb >> 8) & 255) + 114 * (rgb & 255);
                     (fill, if y >= 150000 { 0x101827 } else { 0xffffff })
                 }
@@ -189,7 +214,8 @@ impl Canvas {
                 ink = p.on_accent;
             }
             if base != bg {
-                self.fill(item.area, base, if ball { item.area.w / 2 } else { radius });
+                self.fill(item.area, base);
+                self.buttons.push(item.area);
             }
             if keyboard {
                 ink = mix(ink, base, c.text.unwrap_or(1.).clamp(0.35, 1.));
@@ -207,23 +233,19 @@ impl Canvas {
                 255
             };
             let blended = premultiply(bg, panel);
+            let background = |y| if pass && y >= head { 0 } else { blended };
             for (y, row) in pixels.chunks_exact_mut(b.w as usize).enumerate() {
-                let back = if pass && y >= head as usize {
-                    0
-                } else {
-                    blended
-                };
+                let back = background(y as i32);
                 for pixel in row {
                     let rgb = *pixel & 0xffffff;
-                    *pixel = if rgb == 0 {
-                        0
-                    } else if rgb == bg {
-                        back
-                    } else {
-                        rgb | 0xff000000
-                    };
+                    *pixel = if rgb == bg { back } else { rgb | 0xff000000 };
                 }
             }
+            for &area in &self.buttons {
+                round_corners(pixels, b.w as usize, area, radius, background(area.y));
+            }
+            let outer_radius = if ball { radius } else { radius * 1.5 };
+            round_corners(pixels, b.w as usize, r, outer_radius, 0);
             let alpha = if app.mode == Mode::Settings {
                 1.
             } else {
@@ -261,6 +283,69 @@ impl Drop for Canvas {
             DeleteObject(self.bitmap);
             for f in self.fonts.values() {
                 DeleteObject(*f);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ball_has_symmetric_smooth_inner_and_outer_edges() {
+        for w in [62, 78, 93, 124] {
+            let ball = Area {
+                x: 0,
+                y: 0,
+                w,
+                h: w,
+            };
+            let radius = w as f32 / 2.;
+            let ring = 0xff62e6bf;
+            let side = w as usize;
+            let mut pixels = vec![ring; side * side];
+            for row in pixels.chunks_exact_mut(side).skip(2).take(side - 4) {
+                row[2..side - 2].fill(0xff101826);
+            }
+            round_corners(&mut pixels, w as usize, ball.inset(2), radius, ring);
+            round_corners(&mut pixels, w as usize, ball, radius, 0);
+            assert_eq!(pixels[0], 0);
+            assert_eq!(pixels[side + side / 2], ring);
+            assert_eq!(pixels[(side / 2) * side + side / 2], 0xff101826);
+            assert!(pixels.iter().any(|p| (1..255).contains(&(p >> 24))));
+            assert!(
+                pixels
+                    .iter()
+                    .any(|&p| p >> 24 == 255 && p != ring && p != 0xff101826)
+            );
+            for row in pixels.chunks_exact(w as usize) {
+                assert!(row.iter().eq(row.iter().rev()));
+            }
+            assert!(pixels.iter().eq(pixels.iter().rev()));
+        }
+    }
+
+    #[test]
+    fn rounded_key_blends_with_translucent_panel_or_click_through_gap() {
+        let key = Area {
+            x: 1,
+            y: 1,
+            w: 16,
+            h: 10,
+        };
+        for background in [0, premultiply(0xeff3fa, 128)] {
+            let mut pixels = [0xffffffff; 18 * 12];
+            round_corners(&mut pixels, 18, key, 0., background);
+            assert!(pixels.iter().all(|&p| p == 0xffffffff));
+            round_corners(&mut pixels, 18, key, 18., background);
+            assert_eq!(pixels[19], background);
+            assert_eq!(pixels[26], 0xffffffff);
+            assert_eq!(pixels[18], 0xffffffff);
+            let edge = pixels[22];
+            assert!((background >> 24) < (edge >> 24) && (edge >> 24) < 255);
+            for shift in [0, 8, 16] {
+                assert!(((edge >> shift) & 255) <= (edge >> 24));
             }
         }
     }

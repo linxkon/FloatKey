@@ -44,6 +44,7 @@ pub fn monitors() -> Vec<(String, Screen)> {
                 let mut y = 96;
                 GetDpiForMonitor(h, MDT_EFFECTIVE_DPI, &mut dpi, &mut y);
                 let r = info.monitorInfo.rcWork;
+                let monitor = info.monitorInfo.rcMonitor;
                 let item = (
                     String::from_utf16_lossy(&info.szDevice)
                         .trim_end_matches(char::from(0))
@@ -54,6 +55,7 @@ pub fn monitors() -> Vec<(String, Screen)> {
                         w: (r.right - r.left).max(1),
                         h: (r.bottom - r.top).max(1),
                         dpi: dpi.clamp(96, 768),
+                        portrait: monitor.bottom - monitor.top > monitor.right - monitor.left,
                     },
                 );
                 if info.monitorInfo.dwFlags & 1 != 0 {
@@ -83,6 +85,7 @@ pub struct Screen {
     pub w: i32,
     pub h: i32,
     pub dpi: u32,
+    pub portrait: bool,
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Bounds {
@@ -98,7 +101,14 @@ impl Screen {
     pub fn factor(self) -> f32 {
         self.dpi as f32 / 96.
     }
-    pub fn bounds(self, p: &Profile, l: &Layout, ball: bool, settings: bool) -> Bounds {
+    pub fn bounds(
+        self,
+        p: &Profile,
+        l: &Layout,
+        small: bool,
+        ball: bool,
+        settings: bool,
+    ) -> Bounds {
         let d = self.factor();
         let scale = p.scale.clamp(0.5, 1.8);
         let (width, height, pos) = if settings {
@@ -111,7 +121,7 @@ impl Screen {
             let w = (self.w as f32 * l.width)
                 .clamp((cols * 32.).max(310.) * d, (cols * 126.).max(780.) * d);
             let h = (self.h as f32 * l.height).clamp((44. + n * 42.) * d, (48. + n * 88.) * d);
-            if p.small {
+            if small {
                 (self.w as f32, h * scale * 1.3, p.pos)
             } else {
                 (w * scale, h * scale, p.pos)
@@ -159,6 +169,7 @@ mod tests {
                 w,
                 h,
                 dpi,
+                portrait: h > w,
             };
             for l in crate::keyboard::layout::builtins() {
                 let p = Profile {
@@ -166,7 +177,7 @@ mod tests {
                     scale: 1.8,
                     ..Default::default()
                 };
-                let b = s.bounds(&p, &l, false, false);
+                let b = s.bounds(&p, &l, s.portrait, false, false);
                 assert!(b.x >= 0 && b.x + b.w <= w && b.y >= 30 && b.y + b.h <= h + 30);
             }
         }

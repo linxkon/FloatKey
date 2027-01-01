@@ -11,6 +11,8 @@ pub struct Profile {
     pub pos: [f32; 2],
     pub ball: [f32; 2],
     pub small: bool,
+    // Older profiles saved small=false even when the user never touched the switch.
+    pub skip_auto_small: bool,
 }
 impl Default for Profile {
     fn default() -> Self {
@@ -20,6 +22,7 @@ impl Default for Profile {
             pos: [0.5, 0.97],
             ball: [1., 0.73],
             small: false,
+            skip_auto_small: false,
         }
     }
 }
@@ -116,6 +119,7 @@ pub struct Config {
     pub bindings: [Binding; 7],
     pub hotkey: Shortcut,
     pub low: bool,
+    pub auto_small: bool,
     pub monitors: BTreeMap<String, String>,
 }
 impl Default for Config {
@@ -143,6 +147,7 @@ impl Default for Config {
             bindings: [Classic, Mini, Next, Next, Previous, Hide, Reset],
             hotkey: Shortcut::default(),
             low: false,
+            auto_small: true,
             monitors: BTreeMap::new(),
         }
     }

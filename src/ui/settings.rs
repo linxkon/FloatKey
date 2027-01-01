@@ -14,6 +14,7 @@ pub enum Setting {
     Collapsed,
     Monitor,
     Small,
+    AutoSmall,
     Low,
     Reset,
     Light,
@@ -52,11 +53,12 @@ pub fn items(a: &App, r: Area, d: f32) -> Vec<Item> {
     let mut items = Vec::new();
     let px = |v: f32| (v * d) as i32;
     let body = r.inset(px(10.).min(r.w / 40));
+    let lines = if a.tab == 0 { 13 } else { 12 };
     let line = |i: i32| Area {
         x: body.x,
-        y: body.y + body.h * i / 12,
+        y: body.y + body.h * i / lines,
         w: body.w,
-        h: body.h * (i + 1) / 12 - body.h * i / 12,
+        h: body.h * (i + 1) / lines - body.h * i / lines,
     };
     let gap = px(3.).min(body.h / 80);
     let mut add = |b: Area, s: &str, tone: Tone, op: Setting, k| {
@@ -142,7 +144,8 @@ pub fn items(a: &App, r: Area, d: f32) -> Vec<Item> {
                 format!("{} / {}", a.monitor + 1, a.screens.len()),
                 Monitor
             );
-            toggle!("小屏模式", a.profile.small, Small);
+            toggle!("小屏模式", a.small_mode(), Small);
+            toggle!("竖屏时自动开启小屏模式", c.auto_small, AutoSmall);
             toggle!("低带宽模式", c.low, Low);
             adjust!("键盘大小", pct(a.profile.scale), Scale);
             row("位置与大小", "一键复位".into(), Reset, false, false);
@@ -242,13 +245,21 @@ pub fn items(a: &App, r: Area, d: f32) -> Vec<Item> {
             _ => "备份文件为配置目录中的 backup.json".into(),
         }
     };
-    items.push(Item::new(line(10), status, Tone::Hint, px(13.), Hit::None));
+    items.push(Item::new(
+        line(lines - 2),
+        status,
+        Tone::Hint,
+        px(13.),
+        Hit::None,
+    ));
     for (i, (name, op)) in [("切换布局", Next), ("返回键盘", Back), ("退出程序", Exit)]
         .into_iter()
         .enumerate()
     {
         items.push(Item::new(
-            line(11).cut(i as f32 / 3., (i + 1) as f32 / 3.).inset(gap),
+            line(lines - 1)
+                .cut(i as f32 / 3., (i + 1) as f32 / 3.)
+                .inset(gap),
             name,
             if i == 2 { Tone::Alert } else { Tone::Tint },
             px(14.),
@@ -285,7 +296,11 @@ pub fn apply(a: &mut App, op: Setting, k: i32) -> Result<(), String> {
         }
         Collapsed => c.collapsed ^= true,
         Monitor => a.switch_monitor(rotate(a.monitor, k, a.screens.len())),
-        Small => a.profile.small ^= true,
+        Small => {
+            a.profile.small = !a.small_mode();
+            a.profile.skip_auto_small = a.screen.portrait && !a.profile.small;
+        }
+        AutoSmall => c.auto_small ^= true,
         Low => c.low ^= true,
         Reset => {
             a.profile = Profile {

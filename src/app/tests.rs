@@ -6,6 +6,7 @@ fn fixture() -> App {
         w: 1280,
         h: 800,
         dpi: 96,
+        portrait: false,
     };
     let mut a = App::state(
         Window::stub(),
@@ -300,4 +301,48 @@ fn sticky_right_ctrl_and_chords_keep_tap_behavior() {
     }
     assert_eq!(a.sent, [vec![VK_RCONTROL, VK_A]]);
     assert!(transitions().is_empty());
+}
+
+#[test]
+fn portrait_small_mode_follows_rotation_and_remembers_manual_choice() {
+    use ui::settings::{Setting, apply};
+    let mut a = fixture();
+    let landscape = a.screen;
+    let portrait = Screen {
+        w: 800,
+        h: 1280,
+        portrait: true,
+        ..landscape
+    };
+    a.cfg = Config::parse(br#"{"profiles":{"800x1280@96":{"small":false}}}"#).unwrap();
+    a.screens[0].1 = portrait;
+    a.choose(0);
+    let full = a.bounds();
+    assert_eq!(full.w, portrait.w);
+    assert!(!a.profile.small);
+    apply(&mut a, Setting::AutoSmall, 1).unwrap();
+    assert!(a.bounds().w < full.w && a.bounds().h < full.h);
+    apply(&mut a, Setting::AutoSmall, 1).unwrap();
+    assert_eq!(a.bounds(), full);
+
+    a.remember();
+    a.screens[0].1 = landscape;
+    a.choose(0);
+    assert!(!a.small_mode());
+    apply(&mut a, Setting::Small, 1).unwrap();
+    a.remember();
+    a.screens[0].1 = portrait;
+    a.choose(0);
+    assert_eq!(a.bounds(), full);
+    apply(&mut a, Setting::Small, 1).unwrap();
+    a.remember();
+    a.cfg = Config::parse(&serde_json::to_vec(&a.cfg).unwrap()).unwrap();
+    a.screens[0].1 = landscape;
+    a.choose(0);
+    assert!(a.small_mode());
+    a.screens[0].1 = portrait;
+    a.choose(0);
+    assert!(!a.small_mode());
+    apply(&mut a, Setting::Small, 1).unwrap();
+    assert_eq!(a.bounds(), full);
 }
