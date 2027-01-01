@@ -1,0 +1,13 @@
+{
+  "name": "Mini", "opacity": 0.94, "width": 0.62, "height": 0.14,
+  "rows": [
+    [
+      {"label": "Esc", "key": "Escape"},
+      {"label": "←", "key": "Left"},
+      {"label": "↑", "key": "Up"},
+      {"label": "↓", "key": "Down"},
+      {"label": "→", "key": "Right"},
+      {"label": "确认", "key": "Enter", "width": 1.5}
+    ]
+  ]
+}

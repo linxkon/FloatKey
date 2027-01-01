@@ -1,0 +1,17 @@
+{
+  "name": "Custom", "opacity": 0.94, "width": 0.64, "height": 0.22,
+  "rows": [
+    [
+      {"label": "保存", "combo": ["Ctrl", "S"]},
+      {"label": "撤销", "combo": ["Ctrl", "Z"]},
+      {"label": "粘贴", "combo": ["Ctrl", "V"]},
+      {"label": "查找", "combo": ["Ctrl", "F"]}
+    ],
+    [
+      {"label": "Home", "key": "Home"},
+      {"label": "End", "key": "End"},
+      {"label": "Codex", "action": "layout:codex"},
+      {"label": "设置", "action": "settings"}
+    ]
+  ]
+}

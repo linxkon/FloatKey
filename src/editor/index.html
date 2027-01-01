@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>FloatKey · 布局编辑器</title>
+<style>/*STYLES*/</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="currentColor"/><path d="M9 11h4m3 0h4m3 0h4M9 17h4m3 0h4m3 0h4M10 24h16" stroke="#0a2927" stroke-width="3.3"/></svg>FloatKey</div>
+  <span class="subtitle">布局编辑器</span><span id="state"></span>
+  <div class="spacer"></div>
+  <button id="preview" data-icon="eye">预览</button>
+  <button id="save" data-icon="save" title="保存布局 (Ctrl + S)">保存</button>
+  <button id="apply" class="primary" data-icon="check">保存并启用</button>
+</header>
+<main>
+  <aside class="library">
+    <div class="section-title"><h2>我的布局</h2><span id="count" class="badge"></span><i></i><button class="icon" id="refresh" title="从磁盘刷新" data-icon="refresh"></button></div>
+    <div id="layouts"></div>
+    <button id="create" class="dashed" data-icon="plus">新建布局</button>
+    <div class="pair"><button id="import" data-icon="import">导入</button><button id="export" data-icon="export">导出</button></div>
+    <input id="file" type="file" hidden accept=".json,application/json">
+    <div class="rule"></div>
+    <div class="section-title"><h2>布局属性</h2><i></i><button id="clone" title="另存副本" data-icon="copy" class="icon"></button></div>
+    <label>显示名称<input id="name" maxlength="64" autocomplete="off"></label>
+    <div id="filename" class="sub"></div>
+    <div id="dimensions"></div>
+  </aside>
+  <section class="workspace">
+    <div class="tools">
+      <h1 id="headline"></h1><span id="stats"></span><i></i>
+      <button class="icon" data-icon="undo" title="撤销 (Ctrl + Z)" id="undo"></button>
+      <button class="icon" data-icon="redo" title="重做 (Ctrl + Y)" id="redo"></button>
+    </div>
+    <div class="stage">
+      <div id="board" class="board"></div>
+    </div>
+    <div class="hint"><span data-icon="move"></span> 拖动按键可跨行排序，点击按键编辑属性</div>
+    <div class="addbar">
+      <div class="section-title"><h2>添加按键</h2><i></i><button id="addRow" data-icon="plus">添加一行</button></div>
+      <div class="types">
+        <button data-add="key" data-icon="key">普通按键</button>
+        <button data-add="combo" data-icon="combo">组合键</button>
+        <button data-add="text" data-icon="text">文本</button>
+        <button data-add="action" data-icon="bolt">动作</button>
+      </div>
+    </div>
+  </section>
+  <aside class="inspector">
+    <div class="section-title"><h2>按键属性</h2><i></i><span id="position" class="badge"></span></div>
+    <label>按键标签<input id="label" maxlength="80" autocomplete="off"></label>
+    <label>按键类型<select id="kind"><option value="key">普通按键</option><option value="combo">组合键</option><option value="text">文本</option><option value="action">动作</option></select></label>
+    <div id="binding"></div>
+    <div class="rule"></div>
+    <label>相对宽度</label>
+    <div class="stepper"><button id="dec" aria-label="减小宽度">−</button><input id="weight" type="number" min="0.1" step="0.1" max="20" aria-label="相对宽度"><button id="inc" aria-label="增加宽度">＋</button></div>
+    <label>按键颜色</label><div id="colors"></div>
+    <div class="rule"></div>
+    <div class="pair"><button id="copyKey" data-icon="copy">复制</button><button id="remove" class="warning" data-icon="trash">删除</button></div>
+    <div class="pair"><button id="before">← 左移</button><button id="after">右移 →</button></div>
+  </aside>
+</main>
+<div id="status" role="status" hidden></div>
+<dialog id="newDialog">
+  <h2 id="newTitle">新建布局</h2>
+  <label>布局名称<input id="newName" maxlength="64"></label>
+  <label>文件名（不含 .json）<input id="newId" maxlength="64" spellcheck="false"></label>
+  <p id="newHelp">可用中文、小写字母、数字、短横线和下划线</p>
+  <div class="pair"><button id="cancelNew">取消</button><button class="primary" id="acceptNew">创建草稿</button></div>
+</dialog>
+<dialog id="previewDialog">
+  <div class="tools"><h2>布局预览</h2><i></i><button id="closePreview" data-icon="close">关闭</button></div>
+  <div id="previewStage"><div id="sample" class="board"></div></div>
+  <div id="demo">点击按键查看绑定，不会向系统发送输入</div>
+</dialog>
+<script>/*SCRIPT*/</script>
+</body></html>

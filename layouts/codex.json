@@ -1,0 +1,23 @@
+{
+  "name": "Codex", "opacity": 0.94, "width": 0.72, "height": 0.28,
+  "rows": [
+    [
+      {"label": "Esc", "key": "Escape"},
+      {"label": "Tab", "key": "Tab"},
+      {"label": "↑", "key": "Up"},
+      {"label": "确认", "key": "Enter", "width": 1.5}
+    ],
+    [
+      {"label": "中断", "combo": ["Ctrl", "C"]},
+      {"label": "←", "key": "Left"},
+      {"label": "↓", "key": "Down"},
+      {"label": "→", "key": "Right"}
+    ],
+    [
+      {"label": "粘贴", "combo": ["Ctrl", "V"]},
+      {"label": "模式", "combo": ["Shift", "Tab"]},
+      {"label": "全键盘", "action": "layout:classic"},
+      {"label": "收起", "action": "hide"}
+    ]
+  ]
+}
