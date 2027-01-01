@@ -16,6 +16,7 @@
     [
       {"label": "粘贴", "combo": ["Ctrl", "V"]},
       {"label": "模式", "combo": ["Shift", "Tab"]},
+      {"label": "模型", "sequence": [{"text": "/model"}, {"delay": 200}, {"key": "Enter"}]},
       {"label": "全键盘", "action": "layout:classic"},
       {"label": "收起", "action": "hide"}
     ]

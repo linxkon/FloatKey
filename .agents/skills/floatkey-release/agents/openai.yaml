@@ -1,0 +1,4 @@
+interface:
+  display_name: "FloatKey 项目发布"
+  short_description: "同步工程版本与更新日志，打包并校验 Windows 版 GitHub Release"
+  default_prompt: "使用 $floatkey-release 准备下一个版本，整理 CHANGELOG 并在本地验证，暂不推送或发布。"

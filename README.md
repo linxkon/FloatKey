@@ -1,10 +1,10 @@
-# FloatKey v0.4.2
+# FloatKey
 
 **用手机或平板远程操作 Windows 时，把常用快捷键放在手边。**
 
 FloatKey 是一款可自定义的 Windows 悬浮键盘。远程终端弹出选项时，用方向键选择，点「确认」继续。需要改代码时，切到全键盘。点按悬浮键盘时，输入焦点留在原来的窗口，用完可以收成一个悬浮球。
 
-**[下载 FloatKey.exe](https://github.com/linxkon/FloatKey/releases/latest/download/FloatKey.exe)** · Windows 10 / 11 x64 · 单文件免安装 · [版本说明与校验值](https://github.com/linxkon/FloatKey/releases/latest) · [使用指南](docs/guide.md)
+**[下载 FloatKey.exe](https://github.com/linxkon/FloatKey/releases/latest/download/FloatKey.exe)** · Windows 10 / 11 x64 · 单文件免安装 · [版本说明与校验值](https://github.com/linxkon/FloatKey/releases/latest) · [更新日志](CHANGELOG.md) · [使用指南](docs/guide.md)
 
 ![FloatKey 默认的 Codex 布局，提供方向键、确认、中断、粘贴和全键盘入口](docs/codex.png)
 
@@ -49,6 +49,8 @@ FloatKey 是一款可自定义的 Windows 悬浮键盘。远程终端弹出选�
 2. 在「添加按键」中选「组合键」，标签填「命令面板」。选中 Ctrl 和 Shift，主键选 P，也可以点「录制」再按下组合键。
 3. 拖动按键调整位置，按需修改宽度和颜色。点「预览」检查绑定，预览不会向其他窗口发送按键。
 4. 点 **保存并启用**，回到 VS Code，点一下编辑区，再点新加的「命令面板」。
+
+在「我的布局」中右击布局，或点右侧的「⋯」，可重命名、复制或删除整套布局。[查看删除保护和恢复方法](docs/guide.md#管理和恢复布局)。
 
 ![FloatKey 布局编辑器，左侧选择布局，中间拖动按键，右侧编辑属性](docs/layout-editor.png)
 

@@ -3,7 +3,7 @@ use crate::{
     keyboard::{
         engine,
         gesture::{self, Modifiers, Press},
-        layout::{self, Action, Layout},
+        layout::{self, Action, Layout, Step},
     },
     platform::{
         display::{self, Bounds, Screen},
@@ -28,6 +28,12 @@ pub enum Mode {
     Keys,
     Settings,
 }
+struct Sequence {
+    target: usize,
+    due: Instant,
+    steps: std::vec::IntoIter<Step>,
+}
+
 pub struct App {
     pub win: Window,
     pub cfg: Config,
@@ -60,6 +66,11 @@ pub struct App {
     canvas: Option<Canvas>,
     redraw: bool,
     paused: bool,
+    sequence: Option<Sequence>,
+    #[cfg(test)]
+    test_target: usize,
+    #[cfg(test)]
+    sent_text: Vec<String>,
     #[cfg(test)]
     sent: Vec<Vec<u16>>,
 }
@@ -72,9 +83,6 @@ fn primary_down() -> bool {
         };
         GetAsyncKeyState(button as i32) < 0
     }
-}
-fn foreground() -> usize {
-    unsafe { GetForegroundWindow() as usize }
 }
 fn caps() -> bool {
     unsafe { GetKeyState(VK_CAPITAL as i32) & 1 != 0 }
@@ -117,6 +125,11 @@ impl App {
             canvas: None,
             redraw: true,
             paused: false,
+            sequence: None,
+            #[cfg(test)]
+            test_target: 1,
+            #[cfg(test)]
+            sent_text: vec![],
             #[cfg(test)]
             sent: vec![],
         }
@@ -245,6 +258,7 @@ impl App {
         self.choose(i);
     }
     fn cancel(&mut self) {
+        self.sequence = None;
         self.press = None;
         self.points.clear();
         self.pinch = None;
@@ -263,6 +277,7 @@ impl App {
         }
     }
     fn select(&mut self, id: String) {
+        self.sequence = None;
         if self.layouts.iter().any(|l| l.id == id) {
             self.profile.layout = id;
             self.mods = Modifiers::default();
@@ -297,6 +312,13 @@ impl App {
         }
         self.mode(Mode::Keys);
     }
+    fn foreground(&self) -> usize {
+        #[cfg(test)]
+        if self.win.hwnd.is_null() {
+            return self.test_target;
+        }
+        unsafe { GetForegroundWindow() as usize }
+    }
     fn send(&mut self, target: usize, keys: &[u16]) -> bool {
         #[cfg(test)]
         if self.win.hwnd.is_null() {
@@ -304,7 +326,7 @@ impl App {
             self.mods.consume();
             return true;
         }
-        if target == 0 || foreground() != target {
+        if target == 0 || self.foreground() != target {
             self.message("输入目标已改变，已停止发送");
             return false;
         }
@@ -319,6 +341,56 @@ impl App {
         }
         true
     }
+    fn send_text(&mut self, target: usize, text: &str) -> bool {
+        self.mods.consume();
+        #[cfg(test)]
+        if self.win.hwnd.is_null() {
+            self.sent_text.push(text.into());
+            return true;
+        }
+        if let Err(e) = input::send_text(self.win.hwnd, target, text) {
+            self.message(e);
+            return false;
+        }
+        true
+    }
+    // Dispatch at most one input per turn. While waiting, the normal message
+    // loop can still cancel playback or detect a change of foreground window.
+    fn advance_sequence(&mut self, now: Instant) {
+        let Some(mut run) = self.sequence.take() else {
+            return;
+        };
+        if run.target == 0 || self.foreground() != run.target {
+            self.message("输入目标已改变，序列已停止");
+            return;
+        }
+        if now < run.due {
+            self.sequence = Some(run);
+            return;
+        }
+        run.due = now;
+        match run.steps.next() {
+            Some(Step::Keys(keys)) => {
+                if !self.send(run.target, &keys) {
+                    return;
+                }
+            }
+            Some(Step::Text(text)) => {
+                if !self.send_text(run.target, &text) {
+                    return;
+                }
+            }
+            Some(Step::Delay(n)) => run.due += ms(n),
+            None => return,
+        }
+        while let Some(&Step::Delay(n)) = run.steps.as_slice().first() {
+            run.steps.next();
+            run.due += ms(n);
+        }
+        if run.steps.len() > 0 {
+            self.sequence = Some(run);
+        }
+    }
     fn action(&mut self, hit: Hit, target: usize, now: Instant) {
         match hit {
             Hit::Key(a) => match a {
@@ -326,10 +398,15 @@ impl App {
                     self.send(target, &v);
                 }
                 Action::Text(text) => {
-                    self.mods.consume();
-                    if let Err(e) = input::send_text(self.win.hwnd, target, &text) {
-                        self.message(e)
-                    }
+                    self.send_text(target, &text);
+                }
+                Action::Sequence(steps) => {
+                    self.mods = Modifiers::default();
+                    self.sequence = Some(Sequence {
+                        target,
+                        due: now,
+                        steps: steps.into_iter(),
+                    });
                 }
                 Action::Modifier(key) => self.mods.tap(key, self.cfg.lock, now),
                 Action::Settings => self.mode(Mode::Settings),
@@ -385,6 +462,7 @@ impl App {
         result
     }
     fn down(&mut self, id: u32, p: Point, now: Instant) {
+        self.sequence = None;
         if self.points.contains_key(&id) {
             self.cancel();
         }
@@ -416,7 +494,7 @@ impl App {
         } else {
             None
         };
-        let target = foreground();
+        let target = self.foreground();
         // Plain sided Ctrl keys follow the pointer. Sticky modifiers and
         // chords keep their existing tap/lock and atomic send semantics.
         let held = if let Some(code @ (VK_LCONTROL | VK_RCONTROL)) = gesture::single(&hit)
@@ -639,6 +717,7 @@ impl App {
         if self.paused {
             return;
         }
+        self.advance_sequence(now);
         if let Some(mut v) = self.press.take() {
             if matches!(v.hit, Hit::Ball)
                 && !v.dragging
@@ -707,6 +786,9 @@ impl App {
         .flatten()
         .min();
         let mut plan = |t| next = Some(next.map_or(t, |x| x.min(t)));
+        if let Some(run) = &self.sequence {
+            plan(run.due.min(now + ms(40)));
+        }
         if let Some(v) = &self.press {
             // A non-activating window may lose mouse input outside its bounds.
             if v.monitor_mouse {
@@ -786,7 +868,10 @@ impl App {
                 self.cancel();
                 self.restore = Some(now + ms(250));
             }
-            Event::Reload => self.reload = Some(now + ms(125)),
+            Event::Reload => {
+                self.sequence = None;
+                self.reload = Some(now + ms(125));
+            }
             Event::Tick => {
                 if self.press.as_ref().is_some_and(|v| v.monitor_mouse) {
                     let mut pt = windows_sys::Win32::Foundation::POINT::default();

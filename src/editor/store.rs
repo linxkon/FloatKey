@@ -118,6 +118,63 @@ pub fn save(dir: &Path, id: &str, base: Option<&str>, raw: &str) -> Result<()> {
     }
     atomic_write(&path, raw, base)
 }
+// Resolve the actual path from the catalog, never from an IPC-supplied filename.
+// Both the preview and the final operation check the current files on disk.
+pub fn check_removal(dir: &Path, id: &str, base: &str) -> Result<PathBuf> {
+    let all = files(dir)?;
+    let target = all
+        .iter()
+        .find(|f| f.id == id)
+        .ok_or("该布局已不存在，请刷新列表")?;
+    if target.raw != base {
+        return Err("布局已被外部修改，请刷新后再删除".into());
+    }
+    let mut remaining = Vec::new();
+    let mut references = Vec::new();
+    for file in &all {
+        if file.path == target.path {
+            continue;
+        }
+        let layout = document(&file.id, &file.raw)
+            .map_err(|e| format!("请先修复 {}.json · {e}", file.id))?;
+        if layout
+            .rows
+            .iter()
+            .flatten()
+            .any(|button| matches!(&button.action, layout::Action::Layout(link) if link == id))
+        {
+            references.push(format!("{}（{}.json）", layout.name, file.id));
+        }
+        remaining.push(layout);
+    }
+    if !references.is_empty() {
+        return Err(format!(
+            "无法删除，请先修改并保存以下布局中跳转到此布局的按键：{}",
+            references.join("、")
+        ));
+    }
+    layout::validate(&mut remaining)?;
+    Ok(target.path.clone())
+}
+
+pub fn archive(dir: &Path, id: &str, base: &str) -> Result<()> {
+    let path = check_removal(dir, id, base)?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis();
+    let backups = dir.with_file_name("layout-backups");
+    fs::create_dir_all(&backups).map_err(error)?;
+    // A fresh directory preserves the original file name for re-import and
+    // never overwrites a previous deletion or the editor's normal save backup.
+    let folder = backups.join(format!("deleted-{stamp}"));
+    fs::create_dir(&folder).map_err(error)?;
+    if fs::read_to_string(&path).map_err(error)? != base {
+        return Err("布局已被外部修改，请刷新后再删除".into());
+    }
+    fs::rename(&path, folder.join(path.file_name().unwrap())).map_err(error)
+}
+
 fn atomic_write(path: &Path, raw: &str, base: Option<&str>) -> Result<()> {
     let tmp = path.with_file_name(format!(".floatkey-{}.tmp", std::process::id()));
     let mut file = fs::File::create_new(&tmp).map_err(error)?;
@@ -169,6 +226,59 @@ mod tests {
             assert!(!new_id(bad))
         }
         assert!(new_id("我的键盘-1"));
+    }
+    #[test]
+    fn removal_checks_references_and_preserves_original() {
+        let home = std::env::temp_dir().join(format!(
+            "floatkey-archive-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let dir = home.join("layouts");
+        fs::create_dir_all(&dir).unwrap();
+        let standalone = layout::DEFAULTS[0].1;
+        let linked = layout::DEFAULTS[1].1;
+        save(&dir, "classic", None, standalone).unwrap();
+        assert!(
+            archive(&dir, "classic", standalone)
+                .unwrap_err()
+                .contains("至少")
+        );
+        save(&dir, "codex", None, standalone).unwrap();
+        assert!(archive(&dir, "../classic", standalone).is_err());
+        assert!(archive(&dir, "classic", "stale").is_err());
+        assert!(check_removal(&dir, "classic", standalone).is_ok());
+        // A reference inserted while the confirmation is open must block deletion.
+        save(&dir, "codex", Some(standalone), linked).unwrap();
+        assert!(
+            archive(&dir, "classic", standalone)
+                .unwrap_err()
+                .contains("codex.json")
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join("classic.json")).unwrap(),
+            standalone
+        );
+        archive(&dir, "codex", linked).unwrap();
+        assert_eq!(layout::load(&dir).unwrap().len(), 1);
+        let backups = home.join("layout-backups");
+        assert_eq!(
+            fs::read_to_string(backups.join("codex.json")).unwrap(),
+            standalone
+        );
+        let folder = fs::read_dir(backups)
+            .unwrap()
+            .flatten()
+            .find(|f| f.path().is_dir())
+            .unwrap();
+        assert_eq!(
+            fs::read_to_string(folder.path().join("codex.json")).unwrap(),
+            linked
+        );
+        fs::remove_dir_all(home).unwrap();
     }
     #[test]
     fn saves_are_checked() {

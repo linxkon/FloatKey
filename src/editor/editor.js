@@ -16,6 +16,8 @@ const art = {
   refresh: "M20 10a8 8 0 1 0-1 7M20 4v6h-6",
   import: "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
   export: "M12 15V3M7 8l5-5 5 5M4 16v5h16v-5",
+  more: "M5 12h.2m6.8 0h.2m6.8 0h.2",
+  edit: "M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4",
   copy: "M8 8h13v13H8ZM4 16H3V3h13v1",
   undo: "M9 4 3 10l6 6M4 10h10q7 0 7 9",
   redo: "M15 4l6 6-6 6M20 10H10q-7 0-7 9",
@@ -23,6 +25,9 @@ const art = {
   key: "M2 5h20v14H2ZM6 9h1m4 0h1m4 0h1M7 14h10",
   combo: "M9 9H6a3 3 0 1 1 3-3v12a3 3 0 1 1-3-3h12a3 3 0 1 1-3 3V6a3 3 0 1 1 3 3Z",
   text: "M4 7V4h16v3M12 4v16m-4 0h8",
+  up: "M5 12l7-7 7 7M12 5v14",
+  down: "M5 12l7 7 7-7M12 19V5",
+  sequence: "M3 5h2m4 0h12M3 12h2m4 0h12M3 19h2m4 0h12",
   bolt: "M14 2 4 14h7l-1 8 10-13h-7Z",
   trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
 };
@@ -34,7 +39,7 @@ function icon(el, name) {
   svg.setAttribute("aria-hidden", "true");
   path.setAttribute("d", art[name]);
   path.setAttribute("stroke", "currentColor");
-  path.setAttribute("stroke-width", "1.8");
+  path.setAttribute("stroke-width", name === "more" ? "3.5" : "1.8");
   path.setAttribute("fill", "none");
   path.setAttribute("stroke-linejoin", "round");
   path.setAttribute("stroke-linecap", "round");
@@ -111,12 +116,16 @@ const presets = {
   key: { label: "确认", key: "Enter" },
   combo: { label: "复制", combo: ["Ctrl", "C"] },
   text: { label: "文本", text: "继续执行" },
+  sequence: { label: "模型", sequence: [{ text: "/model" }, { delay: 200 }, { key: "Enter" }] },
   action: { label: "收起", action: "hide" },
 };
 const palette = ["", "#62e6bf", "#7eb6ff", "#bca4ff", "#ffb974", "#ff888f"];
 const clone = (x) => structuredClone(x);
-const kind = (k) => ["key", "combo", "text", "action"].find((t) => k[t] != null);
+const kind = (k) =>
+  ["key", "combo", "text", "action", "sequence", "delay"].find((t) => k[t] != null);
 function describe(k) {
+  if (k.sequence) return k.sequence.map(describe).join(" → ");
+  if (k.delay != null) return "等待 " + k.delay + " ms";
   if (k.combo) return k.combo.join(" + ");
   if (k.action) return actions().find((x) => x[0] === k.action)?.[1] || k.action;
   return k.text ?? k.key;
@@ -140,6 +149,7 @@ let docs = [],
   dirty = false,
   ri = 0,
   ci = 0,
+  stepIndex = 0,
   undo = [],
   redo = [],
   recording = false,
@@ -147,12 +157,12 @@ let docs = [],
 const current = () => doc.rows[ri][ci];
 const count = (d) => d.rows.reduce((n, row) => n + row.length, 0);
 function library() {
-  const options = docs.map((x) => (x.id === id ? { id, doc } : x));
-  if (doc && !options.some((x) => x.id === id)) options.push({ id, doc });
+  const options = docs.map((x) => (x.id === id ? { id, doc, base } : x));
+  if (doc && !options.some((x) => x.id === id)) options.push({ id, doc, base });
   return options;
 }
 function snapshot() {
-  return { doc: clone(doc), ri, ci };
+  return { doc: clone(doc), ri, ci, stepIndex };
 }
 function checkpoint() {
   if (undo.length >= 80) undo.shift();
@@ -167,7 +177,7 @@ function change(fn) {
 function travel(from, to) {
   if (!from.length) return;
   to.push(snapshot());
-  ({ doc, ri, ci } = from.pop());
+  ({ doc, ri, ci, stepIndex } = from.pop());
   render();
 }
 function updateState() {
@@ -189,7 +199,7 @@ function choose(o, isNew = false) {
   doc = clone(o.doc);
   base = o.base ?? null;
   saved = isNew ? "" : JSON.stringify(doc);
-  ri = ci = 0;
+  ri = ci = stepIndex = 0;
   undo = [];
   redo = [];
   render();
@@ -224,18 +234,151 @@ function blank() {
 }
 function renderLibrary() {
   $("layouts").replaceChildren();
-  $("count").textContent = library().length;
-  for (const o of library()) {
-    const b = make("button", null, "layout" + (o.id === id ? " selected" : ""));
+  const entries = library();
+  $("count").textContent = entries.length;
+  for (const o of entries) {
+    const row = make("div", null, "layoutRow" + (o.id === id ? " selected" : ""));
+    const b = make("button", null, "layout");
     b.title = o.id + ".json";
     icon(b, "key");
-    b.append(make("strong", o.doc.name || "未命名"), make("small", count(o.doc) + " 键"));
+    const name = o.doc.name || "未命名";
+    b.append(make("strong", name), make("small", count(o.doc) + " 键"));
+    b.setAttribute("aria-label", name + "，" + count(o.doc) + " 键");
+    b.setAttribute("aria-current", String(o.id === id));
     b.onclick = () => {
       if (o.id !== id && discard()) choose(o);
     };
-    $("layouts").append(b);
+    const more = make("button", null, "icon more");
+    more.title = name + " · 布局操作";
+    more.setAttribute("aria-haspopup", "dialog");
+    icon(more, "more");
+    more.onclick = () => openMenu(o, more);
+    row.oncontextmenu = (e) => {
+      e.preventDefault();
+      openMenu(o, more);
+    };
+    row.append(b, more);
+    $("layouts").append(row);
   }
 }
+const menu = $("layoutMenu");
+let target;
+function openMenu(entry, anchor) {
+  target = entry;
+  $("menuName").textContent = (entry.doc.name || "未命名") + " · " + entry.id + ".json";
+  const rect = anchor.getBoundingClientRect();
+  menu.showModal();
+  const left = Math.max(
+    8,
+    Math.min(innerWidth - menu.offsetWidth - 8, rect.right - menu.offsetWidth),
+  );
+  const top =
+    rect.bottom + 4 + menu.offsetHeight <= innerHeight - 8
+      ? rect.bottom + 4
+      : Math.max(8, rect.top - menu.offsetHeight - 4);
+  menu.style.left = left + "px";
+  menu.style.top = top + "px";
+}
+menu.onclick = (e) => {
+  if (e.target === menu) menu.close();
+};
+menu.onkeydown = (e) => {
+  if (!["ArrowUp", "ArrowDown"].includes(e.key)) return;
+  e.preventDefault();
+  const options = [...menu.querySelectorAll("button")];
+  options[
+    (options.indexOf(document.activeElement) + (e.key === "ArrowUp" ? -1 : 1) + options.length) %
+      options.length
+  ].focus();
+};
+window.addEventListener("resize", () => {
+  if (menu.open) menu.close();
+});
+$("renameLayout").onclick = () => {
+  menu.close();
+  $("renameName").value = target.doc.name;
+  $("renameHelp").textContent = "保留文件名 " + target.id + ".json 和已有的布局跳转。";
+  $("acceptRename").textContent = target.id === id && dirty ? "应用到草稿" : "保存名称";
+  $("renameDialog").showModal();
+  $("renameName").select();
+};
+$("cancelRename").onclick = () => $("renameDialog").close();
+$("renameName").onkeydown = (e) => {
+  if (e.key === "Enter" && !e.isComposing) {
+    e.preventDefault();
+    $("acceptRename").click();
+  }
+};
+$("acceptRename").onclick = () => {
+  const name = $("renameName").value.trim();
+  if (!name) {
+    $("renameHelp").textContent = "请填写显示名称";
+    return;
+  }
+  $("renameDialog").close();
+  if (name === target.doc.name) return;
+  if (target.id === id && dirty) {
+    change(() => {
+      doc.name = name;
+    });
+    return notify("已更新草稿名称，请保存布局");
+  }
+  run(async () => {
+    const next = { ...target.doc, name };
+    const result = await rpc("save", { id: target.id, base: target.base, doc: next });
+    const item = { id: target.id, base: result.base, doc: next };
+    docs[docs.findIndex((o) => o.id === item.id)] = item;
+    if (item.id === id) {
+      checkpoint();
+      doc = clone(next);
+      base = result.base;
+      saved = JSON.stringify(doc);
+    }
+    render();
+    notify("已重命名为「" + name + "」");
+  });
+};
+$("duplicateLayout").onclick = () => {
+  menu.close();
+  duplicate(target);
+};
+$("deleteLayout").onclick = () => {
+  menu.close();
+  run(async () => {
+    const draftOnly = target.base == null;
+    if (
+      target.id !== id &&
+      dirty &&
+      doc.rows.some((row) => row.some((k) => k.action?.toLowerCase() === "layout:" + target.id))
+    ) {
+      return notify("当前布局「" + doc.name + "」有按键跳转到此布局，请先修改并保存", true);
+    }
+    if (!draftOnly) await rpc("checkDelete", { id: target.id, base: target.base });
+    $("deleteTitle").textContent = draftOnly ? "丢弃布局草稿？" : "删除布局？";
+    $("deleteTarget").textContent = (target.doc.name || "未命名") + " · " + target.id + ".json";
+    $("deleteHelp").textContent = draftOnly
+      ? "该布局尚未保存，丢弃后无法恢复。"
+      : (target.id === id && dirty ? "未保存的修改将丢失。" : "") +
+        (["mini", "classic"].includes(target.id)
+          ? "指向此布局的快捷手势将失效，可在「设置 → 手势」中修改。"
+          : "") +
+        "文件会备份到 layout-backups，可通过「导入」恢复。";
+    $("deleteDialog").showModal();
+  });
+};
+$("cancelDelete").onclick = () => $("deleteDialog").close();
+$("acceptDelete").onclick = () => {
+  $("deleteDialog").close();
+  run(async () => {
+    const draftOnly = target.base == null;
+    if (!draftOnly) await rpc("delete", { id: target.id, base: target.base });
+    docs = docs.filter((o) => o.id !== target.id);
+    if (target.id !== id) render();
+    else if (docs.length) choose(docs[0]);
+    else choose({ id: "custom", doc: blank() }, true);
+    notify(draftOnly ? "已丢弃布局草稿" : "已移除并备份 " + target.id + ".json");
+  });
+};
 function modelInput(el, edit, live) {
   let editing = false;
   el.oninput = () => {
@@ -391,6 +534,7 @@ window.addEventListener("resize", () => {
   }
 });
 function select(r, c) {
+  stepIndex = 0;
   ri = r;
   ci = c;
   draw();
@@ -453,7 +597,10 @@ function move(r, c, to, index) {
 }
 function insert(k) {
   if (doc.rows[ri].length >= 24) return notify("每行最多 24 个按键，请添加一行", true);
-  change(() => doc.rows[ri].splice(++ci, 0, clone(k)));
+  change(() => {
+    stepIndex = 0;
+    doc.rows[ri].splice(++ci, 0, clone(k));
+  });
 }
 function remove() {
   if (count(doc) === 1) return notify("布局至少保留一个按键", true);
@@ -645,30 +792,127 @@ function keyPicker(title, id, selected, commit) {
   };
 }
 const held = new Set();
-function inspector() {
-  closeMenu();
-  closeMenu = () => {};
-  held.clear();
-  recording = false;
-  const k = current(),
-    type = kind(k);
-  $("position").textContent = "第 " + (ri + 1) + " 行 · " + (ci + 1) + " 列";
-  $("label").value = k.label;
-  modelInput($("label"), (s) => (k.label = s), draw);
-  $("kind").value = type;
-  $("binding").replaceChildren();
-  $("kind").onchange = () =>
+const stepTypes = [
+  ["text", "文本"],
+  ["key", "普通按键"],
+  ["combo", "组合键"],
+  ["delay", "延时"],
+];
+const stepDefaults = { text: "文本", key: "Enter", combo: ["Ctrl", "C"], delay: 200 };
+const selectedBinding = () => current().sequence?.[stepIndex] ?? current();
+
+function sequenceEditor(steps) {
+  stepIndex = Math.min(stepIndex, steps.length - 1);
+  const panel = make("div", null, "sequence-panel");
+  const heading = make("div", null, "section-title");
+  heading.append(make("strong", "执行顺序"), make("i"), make("small", steps.length + " / 32"));
+  const list = make("div", null, "step-list");
+  panel.append(heading, list);
+  $("binding").append(panel);
+  function moveStep(from, to) {
+    if (from === to || to < 0 || to >= steps.length) return;
     change(() => {
-      const newType = $("kind").value;
-      delete k[type];
-      k[newType] = clone(presets[newType][newType]);
+      steps.splice(to, 0, steps.splice(from, 1)[0]);
+      stepIndex = to;
     });
-  if (type === "text") {
+  }
+  const rows = steps.map((step, i) => {
+    const row = make("div", null, "sequence-row");
+    const grip = make("span", "⋮⋮", "step-grip");
+    grip.title = "拖动排序";
+    const item = make("button");
+    item.setAttribute("aria-pressed", i === stepIndex);
+    item.append(make("small", i + 1), make("span", describe(step)));
+    item.title = describe(step);
+    item.onclick = () => {
+      stepIndex = i;
+      inspector();
+    };
+    row.append(grip, item);
+    list.append(row);
+    grip.onpointerdown = (e) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      grip.setPointerCapture(e.pointerId);
+      row.classList.add("moving");
+      let to = i;
+      grip.onpointermove = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        const box = list.getBoundingClientRect();
+        if (ev.clientY < box.top + 10) list.scrollTop -= 12;
+        if (ev.clientY > box.bottom - 10) list.scrollTop += 12;
+        rows[to].classList.remove("above", "below");
+        const index = rows.findIndex((r) => ev.clientY < r.getBoundingClientRect().bottom);
+        to = index < 0 ? steps.length - 1 : index;
+        if (to !== i) rows[to].classList.add(to < i ? "above" : "below");
+      };
+      grip.onlostpointercapture = () => {
+        row.classList.remove("moving");
+        rows[to].classList.remove("above", "below");
+        grip.onpointermove = grip.onpointerup = null;
+      };
+      grip.onpointerup = (ev) => {
+        if (ev.pointerId === e.pointerId) moveStep(i, to);
+      };
+    };
+    return row;
+  });
+  const active = rows[stepIndex];
+  if (active.offsetTop + active.offsetHeight > list.clientHeight)
+    list.scrollTop = active.offsetTop - list.clientHeight + active.offsetHeight;
+  const toolbar = make("div", null, "step-tools");
+  function tool(id, title, iconName, disabled, fn) {
+    const b = make("button", iconName ? null : title);
+    b.title = title;
+    b.id = id;
+    if (iconName) icon(b, iconName);
+    b.disabled = disabled;
+    b.onclick = fn;
+    toolbar.append(b);
+  }
+  tool("addStep", "＋ 添加步骤", null, steps.length >= 32, () =>
+    change(() => steps.splice(++stepIndex, 0, { key: "Enter" })),
+  );
+  tool("stepUp", "上移", "up", !stepIndex, () => moveStep(stepIndex, stepIndex - 1));
+  tool("stepDown", "下移", "down", stepIndex === steps.length - 1, () =>
+    moveStep(stepIndex, stepIndex + 1),
+  );
+  tool("removeStep", "删除步骤", "trash", steps.length === 1, () =>
+    change(() => steps.splice(stepIndex, 1)),
+  );
+  panel.append(toolbar);
+  const step = steps[stepIndex];
+  choices(
+    field("第 " + (stepIndex + 1) + " 步", "select", "stepKind"),
+    stepTypes,
+    kind(step),
+    (type) => (steps[stepIndex] = { [type]: clone(stepDefaults[type]) }),
+  );
+  bindingEditor(step, () => {
+    const b = active.querySelector("button");
+    b.title = b.lastChild.textContent = describe(step);
+    draw();
+  });
+  $("binding").append(
+    make(
+      "div",
+      "发送到当前窗口。含 Enter 的序列可能直接提交输入，请先检查光标位置。",
+      "sub sequence-tip",
+    ),
+  );
+}
+
+function bindingEditor(k, live) {
+  const type = kind(k);
+  if (type === "delay") {
+    const input = field("延时（1–10000 毫秒）", "input", "delay");
+    Object.assign(input, { type: "number", min: 1, max: 10000, step: 1, value: k.delay });
+    modelInput(input, (s) => (k.delay = Number(s)), live);
+  } else if (type === "text") {
     const input = field("输入内容", "input", "text");
     input.value = k.text;
     input.maxLength = 1024;
     input.placeholder = "单行文本";
-    modelInput(input, (s) => (k.text = s), draw);
+    modelInput(input, (s) => (k.text = s), live);
   } else if (type === "action") {
     choices(field("动作", "select", "action"), actions(), k.action, (s) => (k.action = s));
   } else {
@@ -716,6 +960,29 @@ function inspector() {
     };
     $("binding").append(rec);
   }
+}
+
+function inspector() {
+  closeMenu();
+  closeMenu = () => {};
+  held.clear();
+  recording = false;
+  const k = current(),
+    type = kind(k);
+  $("position").textContent = "第 " + (ri + 1) + " 行 · " + (ci + 1) + " 列";
+  $("label").value = k.label;
+  modelInput($("label"), (s) => (k.label = s), draw);
+  $("kind").value = type;
+  $("binding").replaceChildren();
+  $("kind").onchange = () =>
+    change(() => {
+      const newType = $("kind").value;
+      stepIndex = 0;
+      delete k[type];
+      k[newType] = clone(presets[newType][newType]);
+    });
+  if (type === "sequence") sequenceEditor(k.sequence);
+  else bindingEditor(k, draw);
   $("weight").value = k.width ?? 1;
   $("weight").onchange = () => width(Number($("weight").value));
   $("colors").replaceChildren();
@@ -815,13 +1082,16 @@ function finishRecording(chord) {
     return notify("组合键最多 8 个键", true);
   }
   const main = chord.at(-1);
-  const k = current(),
+  const k = selectedBinding(),
     autoLabel = k.label === k.key || k.label === describe(k) || k.label === "Esc";
   change(() => {
     delete k[kind(k)];
     if (chord.length === 1) k.key = main;
     else k.combo = chord;
-    if (autoLabel || !k.label || Object.values(presets).some((o) => o.label === k.label))
+    if (
+      k === current() &&
+      (autoLabel || !k.label || Object.values(presets).some((o) => o.label === k.label))
+    )
       k.label = chord.join("+");
   });
 }
@@ -846,8 +1116,17 @@ function save(apply = false) {
     );
   });
 }
-let draft;
-function create(seed, title, suggestion) {
+let draft, copyCurrent;
+function duplicate(entry) {
+  create(
+    { ...entry.doc, name: entry.doc.name + " 副本" },
+    "另存副本",
+    entry.id + "-copy",
+    entry.id === id,
+  );
+}
+function create(seed, title, suggestion, fromCurrent = false) {
+  copyCurrent = fromCurrent;
   draft = clone(seed);
   $("newTitle").textContent = title;
   $("newName").value = seed.name;
@@ -879,14 +1158,14 @@ $("acceptNew").onclick = () => {
     $("newHelp").textContent = "该文件名已存在，请换一个";
     return;
   }
-  if ($("newTitle").textContent !== "另存副本" && !discard()) return;
+  if (!copyCurrent && !discard()) return;
   $("newDialog").close();
   draft.name = name;
   choose({ id: next, doc: draft }, true);
 };
 $("cancelNew").onclick = () => $("newDialog").close();
 $("create").onclick = () => create(blank(), "新建布局", "layout");
-$("clone").onclick = () => create({ ...doc, name: doc.name + " 副本" }, "另存副本", id + "-copy");
+$("clone").onclick = () => duplicate({ id, doc });
 $("refresh").onclick = refresh;
 $("save").onclick = () => save();
 $("apply").onclick = () => save(true);
@@ -936,7 +1215,7 @@ document.addEventListener("focusin", (e) => {
     const rec = $("record");
     if (rec) {
       rec.className = "";
-      rec.textContent = "录制　" + describe(current());
+      rec.textContent = "录制　" + describe(selectedBinding());
       icon(rec, "combo");
     }
   }
@@ -965,7 +1244,7 @@ document.addEventListener(
       e.preventDefault();
       $(key === "z" && !e.shiftKey ? "undo" : "redo").click();
     }
-    if (e.key === "Delete" && doc) remove();
+    if (e.key === "Delete" && doc && !e.target.closest("#layouts, .sequence-panel")) remove();
     if (e.key === "Escape") stopDrag();
   },
   true,

@@ -129,6 +129,15 @@ fn request(hwnd: HWND, initial: &str, r: &Value) -> Result<Value, String> {
             list["initial"] = json!(initial);
             Ok(list)
         }
+        "checkDelete" | "delete" => {
+            let base = r["base"].as_str().ok_or("缺少已保存的布局版本")?;
+            if op == "checkDelete" {
+                store::check_removal(&dir, id, base)?;
+            } else {
+                store::archive(&dir, id, base)?;
+            }
+            Ok(Value::Null)
+        }
         "import" => {
             let text = r["raw"].as_str().ok_or("未读取到文件")?;
             store::document(id, text)?;

@@ -13,11 +13,66 @@ pub const DEFAULTS: [(&str, &str); 4] = [
 pub enum Action {
     Keys(Vec<u16>),
     Text(String),
+    Sequence(Vec<Step>),
     Modifier(u16),
     Layout(String),
     Next,
     Hide,
     Settings,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Step {
+    Keys(Vec<u16>),
+    Text(String),
+    Delay(u64),
+}
+
+// Externally tagged steps accept exactly one field, with no nested sequences.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum RawStep {
+    Key(String),
+    Combo(Vec<String>),
+    Text(String),
+    Delay(u64),
+}
+
+fn parse_key(name: &str) -> Result<u16, String> {
+    vk(name).ok_or_else(|| format!("未知按键 {name}"))
+}
+fn parse_combo(keys: Vec<String>) -> Result<Vec<u16>, String> {
+    if !(1..=8).contains(&keys.len()) {
+        return Err("组合键需要 1–8 个按键".into());
+    }
+    keys.iter().map(|key| parse_key(key)).collect()
+}
+fn parse_text(text: String) -> Result<String, String> {
+    if text.is_empty() || text.encode_utf16().count() > 1024 || text.chars().any(char::is_control) {
+        return Err("文本仅支持 1–1024 个 UTF-16 单元的单行文本".into());
+    }
+    Ok(text)
+}
+
+fn parse_sequence(raw: Vec<RawStep>) -> Result<Vec<Step>, String> {
+    if !(1..=32).contains(&raw.len()) {
+        return Err("按键序列需要 1–32 步".into());
+    }
+    let mut steps = Vec::with_capacity(raw.len());
+    for (index, step) in raw.into_iter().enumerate() {
+        let parsed = match step {
+            RawStep::Key(name) => parse_key(&name).map(|k| Step::Keys(vec![k])),
+            RawStep::Combo(keys) => parse_combo(keys).map(Step::Keys),
+            RawStep::Text(text) => parse_text(text).map(Step::Text),
+            RawStep::Delay(n @ 1..=10000) => Ok(Step::Delay(n)),
+            RawStep::Delay(_) => Err("延时范围为 1–10000 毫秒".into()),
+        };
+        steps.push(parsed.map_err(|e| format!("序列第 {} 步：{e}", index + 1))?);
+    }
+    if steps.iter().all(|s| matches!(s, Step::Delay(_))) {
+        return Err("按键序列不能只有延时".into());
+    }
+    Ok(steps)
 }
 
 #[derive(Deserialize)]
@@ -38,6 +93,7 @@ struct RawButton {
     key: Option<String>,
     combo: Option<Vec<String>>,
     action: Option<String>,
+    sequence: Option<Vec<RawStep>>,
 }
 impl TryFrom<RawButton> for Button {
     type Error = String;
@@ -56,37 +112,30 @@ impl TryFrom<RawButton> for Button {
                     .ok_or("颜色格式应为 #RRGGBB")
             })
             .transpose()?;
-        let parse = |s: &str| vk(s).ok_or_else(|| format!("未知按键 {s}"));
-        let action = if let Some(text) = raw.text {
-            if raw.key.is_some()
-                || raw.combo.is_some()
-                || raw.action.is_some()
-                || text.is_empty()
-                || text.encode_utf16().count() > 1024
-                || text.chars().any(char::is_control)
-            {
-                return Err(
-                    "文本键仅支持 1–1024 个 UTF-16 单元的单行文本，且只能指定一个操作".into(),
-                );
-            }
-            Action::Text(text)
-        } else {
-            match (raw.key, raw.combo, raw.action.as_deref()) {
-                (Some(key), None, None) => Action::Keys(vec![parse(&key)?]),
-                (None, Some(keys), None) if (1..=8).contains(&keys.len()) => {
-                    Action::Keys(keys.iter().map(|s| parse(s)).collect::<Result<_, _>>()?)
-                }
-                (None, None, Some("hide")) => Action::Hide,
-                (None, None, Some("settings")) => Action::Settings,
-                (None, None, Some("next")) => Action::Next,
-                (None, None, Some(s)) if s.starts_with("layout:") && s.len() > 7 => {
+        let action = match (
+            raw.key,
+            raw.combo,
+            raw.text,
+            raw.sequence,
+            raw.action.as_deref(),
+        ) {
+            (Some(key), None, None, None, None) => Action::Keys(vec![parse_key(&key)?]),
+            (None, Some(keys), None, None, None) => Action::Keys(parse_combo(keys)?),
+            (None, None, Some(text), None, None) => Action::Text(parse_text(text)?),
+            (None, None, None, Some(steps), None) => Action::Sequence(parse_sequence(steps)?),
+            (None, None, None, None, Some(s)) => match s {
+                "hide" => Action::Hide,
+                "settings" => Action::Settings,
+                "next" => Action::Next,
+                _ if s.starts_with("layout:") && s.len() > 7 => {
                     Action::Layout(s[7..].to_lowercase())
                 }
-                (None, None, Some(s)) if s.starts_with("mod:") => {
+                _ if s.starts_with("mod:") => {
                     Action::Modifier(vk(&s[4..]).filter(|v| modifier(*v)).ok_or("未知修饰键")?)
                 }
-                _ => return Err(format!("按键 {} 需要一个有效操作", raw.label)),
-            }
+                _ => return Err(format!("未知动作 {s}")),
+            },
+            _ => return Err(format!("按键 {} 需要一个有效操作", raw.label)),
         };
         Ok(Self {
             color,
@@ -183,6 +232,29 @@ mod tests {
     fn bundled() {
         assert_eq!(builtins().len(), 4);
         assert_eq!(load(Path::new("layouts")).unwrap()[1].id, "codex");
+    }
+    #[test]
+    fn sequence_steps_are_strict() {
+        let parse = |s: &str| {
+            serde_json::from_str::<Button>(&format!(r#"{{"label":"测试","sequence":{s}}}"#))
+        };
+        assert!(parse(r#"[{"combo":["Ctrl","S"]},{"delay":10000},{"text":"🦀"}]"#).is_ok());
+        for bad in [
+            "[]",
+            r#"[{"delay":1}]"#,
+            r#"[{"key":"F25"}]"#,
+            r#"[{"combo":[]}]"#,
+            r#"[{"key":"Enter","text":"test"}]"#,
+            r#"[{"text":"x\n"}]"#,
+            r#"[{"text":"x"},{"delay":0}]"#,
+            r#"[{"delay":10001},{"text":"x"}]"#,
+            r#"[{"sequence":[{"key":"A"}]}]"#,
+            r#"[{"action":"hide"}]"#,
+            r#"[{"key":"A"}],"text":"x""#,
+        ] {
+            assert!(parse(bad).is_err(), "{bad}");
+        }
+        assert!(parse(&format!("[{}]", [r#"{"key":"A"}"#; 33].join(","))).is_err());
     }
     #[test]
     fn invalid() {

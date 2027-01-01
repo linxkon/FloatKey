@@ -17,6 +17,85 @@ fn fixture() -> App {
     a.items = ui::items(&a, a.bounds());
     a
 }
+#[test]
+fn codex_model_sequence_runs_once_after_release() {
+    let mut a = fixture();
+    a.select("codex".into());
+    let b = a.bounds();
+    a.items = ui::items(&a, b);
+    let key = a.items.iter().find(|i| i.text == "模型").unwrap().area;
+    let p = Point {
+        x: b.x + key.x + key.w / 2,
+        y: b.y + key.y + key.h / 2,
+    };
+    let t = Instant::now();
+    a.mods.tap(VK_CONTROL, true, t);
+    a.mods.tap(VK_CONTROL, true, t);
+    a.down(1, p, t);
+    a.tick(t + ms(600));
+    assert!(a.sent_text.is_empty());
+    let up = t + ms(700);
+    a.up(1, p, up);
+    a.tick(up);
+    assert_eq!(a.sent_text, ["/model"]);
+    a.tick(up + ms(199));
+    assert!(a.sent.is_empty());
+    a.tick(up + ms(200));
+    a.tick(up + ms(500));
+    assert_eq!(a.sent, [vec![VK_RETURN]]);
+    assert!(a.sequence.is_none());
+}
+
+#[test]
+fn sequence_cancels_before_enter() {
+    for event in [
+        Event::Pause,
+        Event::Cancel,
+        Event::Toggle,
+        Event::Reload,
+        Event::Exit,
+        Event::Down(1, Point::default()),
+        Event::Tick,
+    ] {
+        let mut a = fixture();
+        let t = Instant::now();
+        let steps = vec![
+            Step::Text("/model".into()),
+            Step::Delay(200),
+            Step::Keys(vec![VK_RETURN]),
+        ];
+        a.action(Hit::Key(Action::Sequence(steps)), 1, t);
+        a.tick(t);
+        assert_eq!(a.sent_text, ["/model"]);
+        if matches!(event, Event::Tick) {
+            a.test_target = 2;
+        }
+        a.handle(event);
+        a.test_target = 1;
+        assert!(a.sequence.is_none());
+        assert!(a.sent.is_empty());
+    }
+}
+
+#[test]
+fn sequence_handles_leading_and_consecutive_delays() {
+    let mut a = fixture();
+    let t = Instant::now();
+    let steps = vec![
+        Step::Delay(30),
+        Step::Delay(20),
+        Step::Keys(vec![VK_CONTROL, VK_S]),
+        Step::Keys(vec![VK_TAB]),
+    ];
+    a.action(Hit::Key(Action::Sequence(steps)), 1, t);
+    a.tick(t);
+    a.tick(t + ms(49));
+    assert!(a.sent.is_empty());
+    a.tick(t + ms(50));
+    a.tick(t + ms(60));
+    assert_eq!(a.sent, [vec![VK_CONTROL, VK_S], vec![VK_TAB]]);
+    assert!(a.sequence.is_none());
+}
 fn point(a: &App, key: u16) -> Point {
     let b = a.bounds();
     let r = a

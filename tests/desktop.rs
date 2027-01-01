@@ -304,6 +304,33 @@ fn exercise(with_input: bool) {
             });
             assert_eq!(received, [(scan, false), (scan, true)], "{name}");
         }
+        // Verify text followed by a separate Enter in the temporary EDIT control.
+        let sequence = layout.replace(
+            r#""action":"hide""#,
+            r#""sequence":[{"text":"/model"},{"delay":200},{"key":"Enter"}]"#,
+        );
+        fs::write(&file, sequence).unwrap();
+        wait_until(|| dimensions(hwnd) == initial);
+        SetWindowTextW(edit, w!(""));
+        assert_eq!(GetForegroundWindow(), edit);
+        let start = Instant::now();
+        click(hwnd);
+        let mut confirmed = false;
+        wait_until(|| {
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, null, 0, 0, PM_REMOVE) != 0 {
+                if msg.hwnd == edit && msg.message == WM_KEYDOWN && msg.wParam == 13 {
+                    let mut buf = [0u16; 16];
+                    let len = GetWindowTextW(edit, buf.as_mut_ptr(), buf.len() as i32);
+                    assert_eq!(String::from_utf16_lossy(&buf[..len as usize]), "/model");
+                    assert!(start.elapsed() >= Duration::from_millis(190));
+                    confirmed = true;
+                }
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            confirmed
+        });
         DestroyWindow(edit);
         PostMessageW(hwnd, WM_CLOSE, 0, 0);
         wait_until(|| session.child.try_wait().unwrap().is_some());

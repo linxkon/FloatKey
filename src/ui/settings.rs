@@ -74,7 +74,7 @@ pub fn items(a: &App, r: Area, d: f32) -> Vec<Item> {
     };
     add(
         line(0).cut(0., 0.47),
-        "FloatKey   /   设置     v0.4.2",
+        concat!("FloatKey   /   设置     v", env!("CARGO_PKG_VERSION")),
         Tone::Title,
         Done,
         0,

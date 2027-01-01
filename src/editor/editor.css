@@ -240,15 +240,38 @@ h1 {
   overflow: auto;
   scrollbar-width: thin;
 }
-.layout {
+.layoutRow {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: #d8e3f3;
+}
+.layoutRow:hover {
+  background: var(--box);
+}
+.layout,
+.layout:hover {
   border-color: transparent;
   background: transparent;
+}
+.layout {
+  flex: 1;
   justify-content: flex-start;
-  padding: 0 10px;
-  height: 44px;
-  flex: none;
+  padding: 0 3px 0 9px;
+  height: 42px;
   font-size: 14px;
-  color: #d8e3f3;
+}
+.layoutRow .more {
+  min-height: 32px;
+  width: 34px;
+  flex: none;
+  align-self: stretch;
+  height: auto;
+}
+.layoutRow .more:hover {
+  background: #ffffff12;
 }
 .layout strong {
   overflow: hidden;
@@ -260,12 +283,13 @@ h1 {
   color: var(--muted);
   font-size: 11px;
 }
-.layout.selected {
+.layoutRow.selected {
   background: var(--wash);
   color: var(--accent);
   border-color: #32635f;
 }
-.layout.selected small {
+.layoutRow.selected small,
+.layoutRow.selected .more {
   color: inherit;
 }
 .rule {
@@ -483,6 +507,95 @@ input[type="range"] {
   width: 100%;
   margin-top: 10px;
 }
+.sequence-panel {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.sequence-panel small,
+.sequence-tip {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.sequence-tip {
+  margin-top: 10px;
+}
+.step-list {
+  position: relative;
+  overflow-y: auto;
+  max-height: 190px;
+  scrollbar-width: thin;
+  background: #101824;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.sequence-row {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  border: 1px solid transparent;
+}
+.sequence-row:has([aria-pressed="true"]) {
+  background: var(--wash);
+  color: var(--accent);
+}
+.sequence-row:has([aria-pressed="true"]) small {
+  color: inherit;
+}
+.sequence-row.moving {
+  opacity: 0.5;
+}
+.sequence-row.above {
+  border-top-color: #ffb974;
+}
+.sequence-row.below {
+  border-bottom-color: #ffb974;
+}
+.step-grip {
+  cursor: grab;
+  touch-action: none;
+  text-align: center;
+  color: var(--muted);
+  letter-spacing: -3px;
+  padding-right: 3px;
+  line-height: 36px;
+  flex: 0 0 30px;
+}
+#binding .sequence-row button {
+  background: transparent;
+  margin: 0;
+  height: 100%;
+  justify-content: flex-start;
+  padding: 0 6px 0 0;
+  border-color: transparent;
+}
+.sequence-row button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sequence-row:hover {
+  background-color: var(--box);
+}
+.step-tools {
+  display: grid;
+  grid-template-columns: 1fr repeat(3, 32px);
+  gap: 5px;
+}
+#binding .step-tools button {
+  margin-top: 6px;
+  height: 32px;
+  padding: 0;
+}
+#addStep {
+  color: var(--accent);
+}
+#removeStep {
+  color: #ff9a9d;
+}
+#record {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .recording {
   color: #ffca80;
   border-color: #db9d59;
@@ -567,6 +680,67 @@ dialog::backdrop {
   background: #080e18c9;
   backdrop-filter: blur(3px);
 }
+#layoutMenu {
+  position: fixed;
+  margin: 0;
+  padding: 6px;
+  width: min(190px, 95vw);
+  border-radius: 12px;
+  background: #1c2839;
+  box-shadow: 0 12px 35px #0007;
+  overflow: auto;
+}
+#layoutMenu::backdrop {
+  backdrop-filter: none;
+  background: transparent;
+}
+#menuName {
+  padding: 5px 10px 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#layoutMenu button {
+  width: 100%;
+  background: transparent;
+  border-color: transparent;
+  justify-content: flex-start;
+  gap: 11px;
+  height: 40px;
+  padding: 0 10px;
+}
+#layoutMenu button:hover,
+#layoutMenu button:focus-visible {
+  background: #314055;
+}
+#layoutMenu .rule {
+  margin: 4px 6px;
+  background: #38485c;
+}
+#deleteLayout {
+  color: #ff9a9d;
+}
+#layoutMenu #deleteLayout:hover,
+#layoutMenu #deleteLayout:focus-visible {
+  background: #482b39;
+}
+#deleteTarget {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+#deleteHelp,
+#renameHelp {
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+#acceptDelete:hover {
+  background: #512d3a;
+}
+#deleteHelp,
+#renameHelp,
 #newHelp {
   margin: 8px 0 24px;
 }
@@ -599,6 +773,8 @@ dialog::backdrop {
   padding: 16px 24px;
   text-align: center;
   overflow-wrap: anywhere;
+  max-height: 28vh;
+  overflow-y: auto;
 }
 @media (max-width: 1050px) {
   aside {
