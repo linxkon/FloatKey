@@ -359,7 +359,7 @@ $("deleteLayout").onclick = () => {
     $("deleteHelp").textContent = draftOnly
       ? "该布局尚未保存，丢弃后无法恢复。"
       : (target.id === id && dirty ? "未保存的修改将丢失。" : "") +
-        (["mini", "classic"].includes(target.id)
+        (["codex", "mini", "classic"].includes(target.id)
           ? "指向此布局的快捷手势将失效，可在「设置 → 手势」中修改。"
           : "") +
         "文件会备份到 layout-backups，可通过「导入」恢复。";

@@ -1,95 +1,338 @@
 {
-  "name": "Classic", "opacity": 0.94, "width": 0.96, "height": 0.44,
+  "height": 0.16,
+  "name": "Classic",
+  "opacity": 0.94,
   "rows": [
     [
-      {"label": "Esc", "key": "Escape"},
-      {"label": "F1", "key": "F1"},
-      {"label": "F2", "key": "F2"},
-      {"label": "F3", "key": "F3"},
-      {"label": "F4", "key": "F4"},
-      {"label": "F5", "key": "F5"},
-      {"label": "F6", "key": "F6"},
-      {"label": "F7", "key": "F7"},
-      {"label": "F8", "key": "F8"},
-      {"label": "F9", "key": "F9"},
-      {"label": "F10", "key": "F10"},
-      {"label": "F11", "key": "F11"},
-      {"label": "F12", "key": "F12"},
-      {"label": "Del", "key": "Delete"}
+      {
+        "key": "Escape",
+        "label": "Esc"
+      },
+      {
+        "key": "F1",
+        "label": "F1"
+      },
+      {
+        "key": "F2",
+        "label": "F2"
+      },
+      {
+        "key": "F3",
+        "label": "F3"
+      },
+      {
+        "key": "F4",
+        "label": "F4"
+      },
+      {
+        "key": "F5",
+        "label": "F5"
+      },
+      {
+        "key": "F6",
+        "label": "F6"
+      },
+      {
+        "key": "F7",
+        "label": "F7"
+      },
+      {
+        "key": "F8",
+        "label": "F8"
+      },
+      {
+        "key": "F9",
+        "label": "F9"
+      },
+      {
+        "key": "F10",
+        "label": "F10"
+      },
+      {
+        "key": "F11",
+        "label": "F11"
+      },
+      {
+        "key": "F12",
+        "label": "F12"
+      },
+      {
+        "key": "Delete",
+        "label": "Del"
+      }
     ],
     [
-      {"label": "`", "key": "`"},
-      {"label": "1", "key": "1"},
-      {"label": "2", "key": "2"},
-      {"label": "3", "key": "3"},
-      {"label": "4", "key": "4"},
-      {"label": "5", "key": "5"},
-      {"label": "6", "key": "6"},
-      {"label": "7", "key": "7"},
-      {"label": "8", "key": "8"},
-      {"label": "9", "key": "9"},
-      {"label": "0", "key": "0"},
-      {"label": "-", "key": "-"},
-      {"label": "=", "key": "="},
-      {"label": "退格", "key": "Backspace", "width": 1.7}
+      {
+        "key": "`",
+        "label": "`"
+      },
+      {
+        "key": "1",
+        "label": "1"
+      },
+      {
+        "key": "2",
+        "label": "2"
+      },
+      {
+        "key": "3",
+        "label": "3"
+      },
+      {
+        "key": "4",
+        "label": "4"
+      },
+      {
+        "key": "5",
+        "label": "5"
+      },
+      {
+        "key": "6",
+        "label": "6"
+      },
+      {
+        "key": "7",
+        "label": "7"
+      },
+      {
+        "key": "8",
+        "label": "8"
+      },
+      {
+        "key": "9",
+        "label": "9"
+      },
+      {
+        "key": "0",
+        "label": "0"
+      },
+      {
+        "key": "-",
+        "label": "-"
+      },
+      {
+        "key": "=",
+        "label": "="
+      },
+      {
+        "key": "Backspace",
+        "label": "退格",
+        "width": 1.7
+      }
     ],
     [
-      {"label": "Tab", "key": "Tab", "width": 1.5},
-      {"label": "Q", "key": "Q"},
-      {"label": "W", "key": "W"},
-      {"label": "E", "key": "E"},
-      {"label": "R", "key": "R"},
-      {"label": "T", "key": "T"},
-      {"label": "Y", "key": "Y"},
-      {"label": "U", "key": "U"},
-      {"label": "I", "key": "I"},
-      {"label": "O", "key": "O"},
-      {"label": "P", "key": "P"},
-      {"label": "[", "key": "["},
-      {"label": "]", "key": "]"},
-      {"label": "\\", "key": "\\"}
+      {
+        "key": "Tab",
+        "label": "Tab",
+        "width": 1.5
+      },
+      {
+        "key": "Q",
+        "label": "Q"
+      },
+      {
+        "key": "W",
+        "label": "W"
+      },
+      {
+        "key": "E",
+        "label": "E"
+      },
+      {
+        "key": "R",
+        "label": "R"
+      },
+      {
+        "key": "T",
+        "label": "T"
+      },
+      {
+        "key": "Y",
+        "label": "Y"
+      },
+      {
+        "key": "U",
+        "label": "U"
+      },
+      {
+        "key": "I",
+        "label": "I"
+      },
+      {
+        "key": "O",
+        "label": "O"
+      },
+      {
+        "key": "P",
+        "label": "P"
+      },
+      {
+        "key": "[",
+        "label": "["
+      },
+      {
+        "key": "]",
+        "label": "]"
+      },
+      {
+        "key": "\\",
+        "label": "\\"
+      }
     ],
     [
-      {"label": "Caps", "key": "CapsLock", "width": 1.6},
-      {"label": "A", "key": "A"},
-      {"label": "S", "key": "S"},
-      {"label": "D", "key": "D"},
-      {"label": "F", "key": "F"},
-      {"label": "G", "key": "G"},
-      {"label": "H", "key": "H"},
-      {"label": "J", "key": "J"},
-      {"label": "K", "key": "K"},
-      {"label": "L", "key": "L"},
-      {"label": ";", "key": ";"},
-      {"label": "'", "key": "'"},
-      {"label": "Enter", "key": "Enter", "width": 1.9}
+      {
+        "key": "CapsLock",
+        "label": "Caps",
+        "width": 1.6
+      },
+      {
+        "key": "A",
+        "label": "A"
+      },
+      {
+        "key": "S",
+        "label": "S"
+      },
+      {
+        "key": "D",
+        "label": "D"
+      },
+      {
+        "key": "F",
+        "label": "F"
+      },
+      {
+        "key": "G",
+        "label": "G"
+      },
+      {
+        "key": "H",
+        "label": "H"
+      },
+      {
+        "key": "J",
+        "label": "J"
+      },
+      {
+        "key": "K",
+        "label": "K"
+      },
+      {
+        "key": "L",
+        "label": "L"
+      },
+      {
+        "key": ";",
+        "label": ";"
+      },
+      {
+        "key": "'",
+        "label": "'"
+      },
+      {
+        "key": "Enter",
+        "label": "Enter",
+        "width": 1.9
+      }
     ],
     [
-      {"label": "Shift", "action": "mod:Shift", "width": 2},
-      {"label": "Z", "key": "Z"},
-      {"label": "X", "key": "X"},
-      {"label": "C", "key": "C"},
-      {"label": "V", "key": "V"},
-      {"label": "B", "key": "B"},
-      {"label": "N", "key": "N"},
-      {"label": "M", "key": "M"},
-      {"label": ",", "key": ","},
-      {"label": ".", "key": "."},
-      {"label": "/", "key": "/"},
-      {"label": "↑", "key": "Up"},
-      {"label": "End", "key": "End"}
+      {
+        "action": "mod:Shift",
+        "label": "Shift",
+        "width": 2
+      },
+      {
+        "key": "Z",
+        "label": "Z"
+      },
+      {
+        "key": "X",
+        "label": "X"
+      },
+      {
+        "key": "C",
+        "label": "C"
+      },
+      {
+        "key": "V",
+        "label": "V"
+      },
+      {
+        "key": "B",
+        "label": "B"
+      },
+      {
+        "key": "N",
+        "label": "N"
+      },
+      {
+        "key": "M",
+        "label": "M"
+      },
+      {
+        "key": ",",
+        "label": ","
+      },
+      {
+        "key": ".",
+        "label": "."
+      },
+      {
+        "key": "/",
+        "label": "/"
+      },
+      {
+        "key": "Up",
+        "label": "↑"
+      },
+      {
+        "key": "End",
+        "label": "End"
+      }
     ],
     [
-      {"label": "Ctrl", "action": "mod:Ctrl"},
-      {"label": "Win", "action": "mod:Win"},
-      {"label": "Alt", "action": "mod:Alt"},
-      {"label": "空格", "key": "Space", "width": 4},
-      {"label": "Home", "key": "Home"},
-      {"label": "PgUp", "key": "PageUp"},
-      {"label": "PgDn", "key": "PageDown"},
-      {"label": "←", "key": "Left"},
-      {"label": "↓", "key": "Down"},
-      {"label": "→", "key": "Right"}
+      {
+        "action": "mod:Ctrl",
+        "label": "Ctrl"
+      },
+      {
+        "action": "mod:Win",
+        "label": "Win"
+      },
+      {
+        "action": "mod:Alt",
+        "label": "Alt"
+      },
+      {
+        "key": "Space",
+        "label": "空格",
+        "width": 4
+      },
+      {
+        "key": "Home",
+        "label": "Home"
+      },
+      {
+        "key": "PageUp",
+        "label": "PgUp"
+      },
+      {
+        "key": "PageDown",
+        "label": "PgDn"
+      },
+      {
+        "key": "Left",
+        "label": "←"
+      },
+      {
+        "key": "Down",
+        "label": "↓"
+      },
+      {
+        "key": "Right",
+        "label": "→"
+      }
     ]
-  ]
+  ],
+  "width": 0.96
 }

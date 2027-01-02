@@ -19,12 +19,93 @@ fn fixture() -> App {
     a
 }
 #[test]
+fn toolbar_targets_and_grid_follow_height_setting() {
+    use ui::settings::{Setting, apply};
+    let mut a = fixture();
+    let before = a.bounds();
+    assert_eq!(before.toolbar_h, 56);
+    let key = a.items.iter().find(|i| i.area.y > 0).unwrap().area;
+    apply(&mut a, Setting::ToolbarHeight, 1).unwrap();
+    let b = a.bounds();
+    assert_eq!(b.h, before.h + 4);
+    let items = ui::items(&a, b);
+    let moved = items.iter().find(|i| i.area.y > 0).unwrap().area;
+    assert_eq!((moved.y, moved.h, moved.w), (key.y + 4, key.h, key.w));
+    for label in ["⋮⋮", "布局", "设置", "收起"] {
+        let r = items.iter().find(|i| i.text == label).unwrap().area;
+        assert_eq!((r.w, r.h), (80, 60));
+        for x in [r.x, r.x + r.w - 1] {
+            let hit = items.iter().find(|i| i.area.contains(x, 59)).unwrap();
+            assert_eq!(hit.text, label);
+        }
+    }
+    for (step, limit) in [(-1, 32), (1, 120)] {
+        for _ in 0..25 {
+            apply(&mut a, Setting::ToolbarHeight, step).unwrap();
+        }
+        let saved = serde_json::to_vec(&a.cfg).unwrap();
+        assert_eq!(Config::parse(&saved).unwrap().toolbar_height, limit);
+    }
+    a.screen.dpi = 144;
+    a.screen.h = 240;
+    assert_eq!(a.bounds().toolbar_h, 120);
+    assert!(a.bounds().h <= a.screen.h);
+}
+
+#[test]
+fn layout_button_opens_editor_left_of_settings() {
+    let a = fixture();
+    let button = |label: &str| a.items.iter().find(|i| i.text == label).unwrap();
+    let editor = button("布局");
+    assert!(matches!(
+        editor.hit,
+        Hit::Option(ui::settings::Setting::Editor, _)
+    ));
+    let settings = button("设置");
+    assert_eq!(editor.area.x + editor.area.w, settings.area.x);
+    assert_eq!(settings.area.x + settings.area.w, button("收起").area.x);
+}
+
+#[test]
+fn font_size_scales_all_views_without_moving_controls() {
+    use ui::settings::{Setting, apply};
+    let mut a = fixture();
+    a.select("codex".into());
+    a.cfg = Config::parse(b"{}").unwrap();
+    assert_eq!(a.cfg.font_percent, 130);
+    for mode in [Mode::Keys, Mode::Settings, Mode::Ball] {
+        a.mode(mode);
+        a.cfg.font_percent = 100;
+        let bounds = a.bounds();
+        let before = ui::items(&a, bounds);
+        apply(&mut a, Setting::FontSize, 1).unwrap();
+        assert_eq!(a.bounds(), bounds);
+        let after = ui::items(&a, bounds);
+        assert_eq!(before.len(), after.len());
+        for (old, new) in before.iter().zip(&after) {
+            assert_eq!(old.area, new.area);
+            assert!(new.font > old.font, "{}", new.text);
+        }
+        if mode == Mode::Settings {
+            assert!(after.iter().any(|i| i.text == "110%"));
+        }
+    }
+    for (step, limit) in [(-1, 80), (1, 200)] {
+        for _ in 0..15 {
+            apply(&mut a, Setting::FontSize, step).unwrap();
+        }
+        let saved = serde_json::to_vec(&a.cfg).unwrap();
+        assert_eq!(Config::parse(&saved).unwrap().font_percent, limit);
+    }
+}
+
+#[test]
 fn codex_model_sequence_runs_once_after_release() {
     let mut a = fixture();
     a.select("codex".into());
     let b = a.bounds();
     a.items = ui::items(&a, b);
-    let key = a.items.iter().find(|i| i.text == "模型").unwrap().area;
+    let key = a.items.iter().find(|i| i.text == "思考").unwrap().area;
     let p = Point {
         x: b.x + key.x + key.w / 2,
         y: b.y + key.y + key.h / 2,
@@ -43,7 +124,7 @@ fn codex_model_sequence_runs_once_after_release() {
     assert!(a.sent.is_empty());
     a.tick(up + ms(200));
     a.tick(up + ms(500));
-    assert_eq!(a.sent, [vec![VK_RETURN]]);
+    assert_eq!(a.sent, [vec![VK_RETURN], vec![VK_RETURN]]);
     assert!(a.sequence.is_none());
 }
 
@@ -192,7 +273,7 @@ fn ball_flick_and_title_reset() {
         t + ms(120),
     );
     assert!(a.mode == Mode::Keys);
-    assert_eq!(a.profile.layout, "mini");
+    assert_eq!(a.profile.layout, "codex");
     a.profile.scale = 1.6;
     a.action(Hit::Title, 0, t);
     a.action(Hit::Title, 0, t + ms(100));
@@ -301,6 +382,36 @@ fn sticky_right_ctrl_and_chords_keep_tap_behavior() {
     }
     assert_eq!(a.sent, [vec![VK_RCONTROL, VK_A]]);
     assert!(transitions().is_empty());
+}
+
+#[test]
+fn portrait_reconnect_with_a_new_display_id_uses_auto_small() {
+    let mut a = fixture();
+    a.client = "phone".into();
+    let portrait = Screen {
+        w: 1080,
+        h: 2262,
+        portrait: true,
+        ..a.screen
+    };
+    a.cfg = Config::parse(
+        br#"{"profiles":{
+            "phone/DISPLAY1/1080x2262@96":{"small":true},
+            "phone/DISPLAY2/1080x2262@96":{"small":false}
+        }}"#,
+    )
+    .unwrap();
+    a.screens[0] = ("DISPLAY1".into(), portrait);
+    a.choose(0);
+    assert!(a.profile.small);
+    a.remember();
+    for name in ["DISPLAY2", "DISPLAY3"] {
+        a.screens[0].0 = name.into();
+        a.choose(0);
+        assert!(!a.profile.small);
+        assert!(a.small_mode());
+        assert_eq!(a.bounds().w, portrait.w);
+    }
 }
 
 #[test]

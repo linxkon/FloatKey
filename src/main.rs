@@ -35,7 +35,7 @@ fn main() {
     if let Err(e) = result {
         tracing::error!("{e}");
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
-        let message: Vec<u16> = format!("FloatKey 启动失败\n{e}\0").encode_utf16().collect();
+        let message: Vec<u16> = format!("FloatKey 遇到错误\n{e}\0").encode_utf16().collect();
         unsafe {
             MessageBoxW(
                 std::ptr::null_mut(),

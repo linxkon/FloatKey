@@ -1,5 +1,7 @@
-pub mod paint;
+pub mod gpu;
+mod paint;
 pub mod settings;
+mod text;
 use crate::{
     app::{App, Mode},
     config::Config,
@@ -17,7 +19,7 @@ pub enum Hit {
     Option(Setting, i32),
     None,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Area {
     pub x: i32,
     pub y: i32,
@@ -103,6 +105,10 @@ pub struct Item {
     pub hit: Hit,
 }
 impl Item {
+    pub(super) fn is_toolbar_button(&self) -> bool {
+        matches!(self.tone, Tone::Flat) && matches!(self.hit, Hit::Key(_) | Hit::Option(..))
+    }
+
     pub fn new(area: Area, text: impl Into<String>, tone: Tone, font: i32, hit: Hit) -> Self {
         Self {
             area,
@@ -115,6 +121,13 @@ impl Item {
     }
 }
 pub fn items(app: &App, b: Bounds) -> Vec<Item> {
+    let mut items = layout_items(app, b);
+    for item in &mut items {
+        item.font = (item.font * app.cfg.font_percent + 50) / 100;
+    }
+    items
+}
+fn layout_items(app: &App, b: Bounds) -> Vec<Item> {
     let d = app.screen.factor();
     let px = |v: f32| (v * d).round() as i32;
     let r = Area {
@@ -138,15 +151,15 @@ pub fn items(app: &App, b: Bounds) -> Vec<Item> {
     }
     let mut v = Vec::new();
     let bar = Area {
-        h: px(42.).min(b.h / 3),
+        h: b.toolbar_h,
         ..r
     };
-    let side = (px(60.).min(b.w / 6)) as f32 / b.w as f32;
+    let side = (px(80.).min(b.w / 5)) as f32 / b.w as f32;
     v.push(Item::new(
         bar.cut(0., side),
         "⋮⋮",
         Tone::Hint,
-        px(20.),
+        px(24.),
         Hit::Grip,
     ));
     let (title, tone) = if let Some((msg, _)) = &app.notice {
@@ -164,7 +177,7 @@ pub fn items(app: &App, b: Bounds) -> Vec<Item> {
             mods
         };
         (
-            if b.w > px(440.) {
+            if b.w > px(520.) {
                 format!("FloatKey    /    {name}")
             } else {
                 name
@@ -172,28 +185,31 @@ pub fn items(app: &App, b: Bounds) -> Vec<Item> {
             Tone::Title,
         )
     };
+    let buttons = [
+        ("布局", Hit::Option(Setting::Editor, 0)),
+        ("设置", Hit::Key(Action::Settings)),
+        ("收起", Hit::Key(Action::Hide)),
+    ];
+    let start = 1. - buttons.len() as f32 * side;
     v.push(Item::new(
-        bar.cut(side, 1. - 2. * side),
+        bar.cut(side, start),
         title,
         tone,
         px(15.),
         Hit::Title,
     ));
-    for (i, (s, a)) in [("设置", Action::Settings), ("收起", Action::Hide)]
-        .into_iter()
-        .enumerate()
-    {
-        let left = 1. - (2 - i) as f32 * side;
+    for (i, (s, hit)) in buttons.into_iter().enumerate() {
+        let left = start + i as f32 * side;
         v.push(Item::new(
             bar.cut(left, left + side),
             s,
             Tone::Flat,
             px(14.),
-            Hit::Key(a),
+            hit,
         ));
     }
     let n = l.rows.len() as i32;
-    let margin = px(6.).min(b.h / 20);
+    let margin = px(6.).min((b.h - bar.h) / 14);
     let row_h = (b.h - bar.h - margin) as f32 / n as f32;
     let gap = px(3.).min(row_h as i32 / 10).min(b.w / 110);
     for (i, row) in l.rows.iter().enumerate() {

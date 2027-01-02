@@ -1,24 +1,133 @@
 {
-  "name": "Codex", "opacity": 0.94, "width": 0.72, "height": 0.28,
+  "height": 0.08,
+  "name": "Codex",
+  "opacity": 0.94,
   "rows": [
     [
-      {"label": "Esc", "key": "Escape"},
-      {"label": "Tab", "key": "Tab"},
-      {"label": "↑", "key": "Up"},
-      {"label": "确认", "key": "Enter", "width": 1.5}
+      {
+        "color": "#7eb6ff",
+        "key": "RCtrl",
+        "label": "TTS"
+      },
+      {
+        "key": "Escape",
+        "label": "Esc",
+        "width": 1
+      },
+      {
+        "key": "Left",
+        "label": "←"
+      },
+      {
+        "key": "Up",
+        "label": "↑"
+      },
+      {
+        "key": "Down",
+        "label": "↓"
+      },
+      {
+        "key": "PageUp",
+        "label": "UP"
+      },
+      {
+        "key": "/",
+        "label": "/"
+      },
+      {
+        "key": "Enter",
+        "label": "确认",
+        "width": 1.5
+      }
     ],
     [
-      {"label": "中断", "combo": ["Ctrl", "C"]},
-      {"label": "←", "key": "Left"},
-      {"label": "↓", "key": "Down"},
-      {"label": "→", "key": "Right"}
-    ],
-    [
-      {"label": "粘贴", "combo": ["Ctrl", "V"]},
-      {"label": "模式", "combo": ["Shift", "Tab"]},
-      {"label": "模型", "sequence": [{"text": "/model"}, {"delay": 200}, {"key": "Enter"}]},
-      {"label": "全键盘", "action": "layout:classic"},
-      {"label": "收起", "action": "hide"}
+      {
+        "label": "思考",
+        "sequence": [
+          {
+            "text": "/model"
+          },
+          {
+            "delay": 200
+          },
+          {
+            "key": "Enter"
+          },
+          {
+            "key": "Enter"
+          }
+        ]
+      },
+      {
+        "combo": [
+          "LShift",
+          "Tab"
+        ],
+        "label": "模式"
+      },
+      {
+        "combo": [
+          "Ctrl",
+          "O"
+        ],
+        "label": "复制"
+      },
+      {
+        "label": "粘贴",
+        "sequence": [
+          {
+            "combo": [
+              "Ctrl",
+              "V"
+            ]
+          },
+          {
+            "delay": 200
+          },
+          {
+            "combo": [
+              "Alt",
+              "V"
+            ]
+          }
+        ]
+      },
+      {
+        "key": "F1",
+        "label": "截图",
+        "width": 1
+      },
+      {
+        "key": "PageDown",
+        "label": "DN"
+      },
+      {
+        "label": "New",
+        "sequence": [
+          {
+            "text": "/new"
+          },
+          {
+            "delay": 200
+          },
+          {
+            "key": "Enter"
+          }
+        ]
+      },
+      {
+        "combo": [
+          "Ctrl",
+          "C"
+        ],
+        "label": "取消"
+      },
+      {
+        "label": "退格",
+        "key": "Backspace",
+        "color": "#ffb974"
+      }
     ]
-  ]
+  ],
+  "width": 0.38
 }

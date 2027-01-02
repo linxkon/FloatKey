@@ -25,6 +25,7 @@ impl Drop for Session {
         let _ = fs::remove_dir_all(&self.dir);
     }
 }
+#[track_caller]
 fn wait_until(mut predicate: impl FnMut() -> bool) {
     let until = Instant::now() + Duration::from_secs(5);
     while !predicate() {
@@ -105,7 +106,12 @@ fn exercise(with_input: bool) {
         assert_eq!(pid, session.child.id());
         sleep(Duration::from_millis(300));
         assert_eq!(GetForegroundWindow(), before);
+        let expected = WS_EX_NOREDIRECTIONBITMAP;
         let mask = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+        assert_eq!(
+            GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & expected,
+            expected
+        );
         assert_eq!(GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & mask, mask);
         assert_eq!(
             SendMessageW(hwnd, WM_MOUSEACTIVATE, 0, 0),
@@ -155,11 +161,23 @@ fn exercise(with_input: bool) {
             assert_eq!(dimensions(hwnd), initial);
             PostMessageW(hwnd, WM_WTSSESSION_CHANGE, WTS_REMOTE_CONNECT as usize, 0);
             sleep(Duration::from_millis(400));
+            assert_eq!(
+                dimensions(hwnd),
+                initial,
+                "keyboard size after RDP reconnect"
+            );
             click(hwnd);
             wait_until(|| dimensions(hwnd) == ball);
+            assert_eq!(
+                GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & expected,
+                expected
+            );
             PostMessageW(hwnd, WM_CLOSE, 0, 0);
             wait_until(|| session.child.try_wait().unwrap().is_some());
-            assert!(session.dir.join("settings.json").exists());
+            let saved = fs::read(session.dir.join("settings.json")).unwrap();
+            let settings: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+            assert!(settings.get("renderer").is_none());
+            assert!(!settings["profiles"].as_object().unwrap().is_empty());
             return;
         }
         let null = std::ptr::null_mut();

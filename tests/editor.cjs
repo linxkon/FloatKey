@@ -42,8 +42,9 @@ let b, kb;
     await p.waitForSelector("#layouts .layout");
     const snap = (name) =>
       p.screenshot({ path: "target/" + name + ".png", timeout: 3000, scale: "css" });
+    await p.setViewportSize({ width: 1280, height: 900 });
     await snap("studio");
-    await p.locator("#board .tile").filter({ hasText: "模型" }).click();
+    await p.locator("#board .tile").filter({ hasText: "思考" }).click();
     assert.equal(await p.inputValue("#kind"), "sequence");
     assert.equal(await p.inputValue("#text"), "/model");
     await p.mouse.move(2, 2);
@@ -97,7 +98,7 @@ async function exercise(p, snap) {
   const fill = (s, v) => p.locator(s).fill(v);
   const key = (r, c) => p.locator('#board .tile[data-r="' + r + '"][data-c="' + c + '"]');
   const doc = () => JSON.parse(fs.readFileSync(path.join(dir, "layouts", "review.json"), "utf8"));
-  assert.equal(await p.locator(".layout").count(), 4);
+  assert.equal(await p.locator(".layout").count(), 2);
   const file = (id) => path.join(dir, "layouts", id + ".json");
   const row = (id) => p.locator('.layoutRow:has(.layout[title="' + id + '.json"])');
   const menu = async (id, context = false) => {
@@ -111,10 +112,20 @@ async function exercise(p, snap) {
       (str) => document.querySelector("#status").textContent.includes(str),
       fragment,
     );
+  assert.equal(await text("#filename"), "codex.json");
+  assert.equal(await p.locator("#board .tile").count(), 17);
+  // Add user layouts to exercise imports and cross-layout deletion checks.
+  const fixture = (name, button) => JSON.stringify({
+    name, width: 0.6, opacity: 1, rows: [[button]],
+  });
+  fs.writeFileSync(file("mini"), fixture("Mini", { label: "Esc", key: "Escape" }));
+  fs.writeFileSync(file("custom"), fixture("Custom", { label: "Go", action: "layout:classic" }));
+  await click("#refresh");
+  await row("custom").waitFor();
   await menu("classic", true);
   await snap("layout-menu");
   await click("#deleteLayout");
-  await waitStatus("codex.json");
+  await waitStatus("custom.json");
   assert.equal(await p.locator("#deleteDialog").isVisible(), false);
   assert.ok(fs.existsSync(file("classic")));
   await menu("mini");
@@ -173,7 +184,7 @@ async function exercise(p, snap) {
   await waitStatus("已移除并备份");
   assert.ok(!fs.existsSync(file("custom-copy")));
   assert.equal(await p.locator(".layout").count(), 4);
-  assert.equal(await text("#filename"), "mini.json");
+  assert.equal(await text("#filename"), "codex.json");
   const backups = path.join(dir, "layout-backups");
   const deleted = fs.readdirSync(backups).find((name) => name.startsWith("deleted-"));
   assert.equal(fs.readFileSync(path.join(backups, deleted, "custom-copy.json"), "utf8"), external);

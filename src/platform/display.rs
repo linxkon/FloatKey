@@ -89,6 +89,7 @@ pub struct Screen {
 }
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Bounds {
+    pub toolbar_h: i32,
     pub x: i32,
     pub y: i32,
     pub w: i32,
@@ -108,6 +109,7 @@ impl Screen {
         small: bool,
         ball: bool,
         settings: bool,
+        toolbar_height: i32,
     ) -> Bounds {
         let d = self.factor();
         let scale = p.scale.clamp(0.5, 1.8);
@@ -129,9 +131,17 @@ impl Screen {
         };
         let w = (width.round() as i32)
             .clamp(if ball { 1 } else { (260. * d) as i32 }.min(self.w), self.w);
-        let h = (height.round() as i32)
+        let mut h = (height.round() as i32)
             .clamp(if ball { 1 } else { (80. * d) as i32 }.min(self.h), self.h);
+        let mut toolbar_h = 0;
+        if !ball && !settings {
+            // Layout heights include the original toolbar. Keep the key grid independent.
+            let grid_h = h - ((42. * d).round() as i32).min(h / 3);
+            toolbar_h = ((toolbar_height as f32 * d).round() as i32).min(self.h / 2);
+            h = (grid_h + toolbar_h).min(self.h);
+        }
         Bounds {
+            toolbar_h,
             x: self.x + ((self.w - w) as f32 * pos[0].clamp(0., 1.)).round() as i32,
             y: self.y + ((self.h - h) as f32 * pos[1].clamp(0., 1.)).round() as i32,
             w,
@@ -177,7 +187,7 @@ mod tests {
                     scale: 1.8,
                     ..Default::default()
                 };
-                let b = s.bounds(&p, &l, s.portrait, false, false);
+                let b = s.bounds(&p, &l, s.portrait, false, false, 120);
                 assert!(b.x >= 0 && b.x + b.w <= w && b.y >= 30 && b.y + b.h <= h + 30);
             }
         }

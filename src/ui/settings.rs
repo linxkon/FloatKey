@@ -26,6 +26,8 @@ pub enum Setting {
     Fade,
     Pass,
     Scale,
+    FontSize,
+    ToolbarHeight,
     Repeat,
     Delay,
     Interval,
@@ -53,7 +55,7 @@ pub fn items(a: &App, r: Area, d: f32) -> Vec<Item> {
     let mut items = Vec::new();
     let px = |v: f32| (v * d) as i32;
     let body = r.inset(px(10.).min(r.w / 40));
-    let lines = if a.tab == 0 { 13 } else { 12 };
+    let lines = if a.tab == 0 { 15 } else { 12 };
     let line = |i: i32| Area {
         x: body.x,
         y: body.y + body.h * i / lines,
@@ -148,6 +150,8 @@ pub fn items(a: &App, r: Area, d: f32) -> Vec<Item> {
             toggle!("竖屏时自动开启小屏模式", c.auto_small, AutoSmall);
             toggle!("低带宽模式", c.low, Low);
             adjust!("键盘大小", pct(a.profile.scale), Scale);
+            adjust!("菜单栏高度", c.toolbar_height, ToolbarHeight);
+            adjust!("文字大小", format!("{}%", c.font_percent), FontSize);
             row("位置与大小", "一键复位".into(), Reset, false, false);
         }
         1 => {
@@ -318,6 +322,8 @@ pub fn apply(a: &mut App, op: Setting, k: i32) -> Result<(), String> {
         Fade => c.fade ^= true,
         Pass => c.pass_gaps ^= true,
         Scale => a.profile.scale = (a.profile.scale + k as f32 * 0.1).clamp(0.5, 1.8),
+        FontSize => c.font_percent = (c.font_percent + k * 10).clamp(80, 200),
+        ToolbarHeight => c.toolbar_height = (c.toolbar_height + k * 4).clamp(32, 120),
         Repeat => c.repeat ^= true,
         Delay => c.delay = (c.delay as i32 + 50 * k).clamp(200, 1000) as u64,
         Interval => c.interval = (c.interval as i32 + 10 * k).clamp(35, 250) as u64,

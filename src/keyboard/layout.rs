@@ -2,11 +2,9 @@ use super::engine::{modifier, vk};
 use serde::Deserialize;
 use std::{fs, path::Path};
 
-pub const DEFAULTS: [(&str, &str); 4] = [
-    ("mini", include_str!("../../layouts/mini.json")),
+pub const DEFAULTS: [(&str, &str); 2] = [
     ("codex", include_str!("../../layouts/codex.json")),
     ("classic", include_str!("../../layouts/classic.json")),
-    ("custom", include_str!("../../layouts/custom.json")),
 ];
 
 #[derive(Clone, Debug)]
@@ -230,8 +228,17 @@ mod tests {
     use super::*;
     #[test]
     fn bundled() {
-        assert_eq!(builtins().len(), 4);
-        assert_eq!(load(Path::new("layouts")).unwrap()[1].id, "codex");
+        for layouts in [builtins(), load(Path::new("layouts")).unwrap()] {
+            assert_eq!(
+                layouts.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+                ["codex", "classic"]
+            );
+            assert_eq!(
+                layouts[0].rows.iter().map(Vec::len).collect::<Vec<_>>(),
+                [8, 9]
+            );
+            assert_eq!(layouts[1].rows.len(), 6);
+        }
     }
     #[test]
     fn sequence_steps_are_strict() {
@@ -261,7 +268,7 @@ mod tests {
         let s = DEFAULTS[0].1;
         for bad in [
             s.replace("Escape", "BadKey"),
-            s.replace("0.62", "-1"),
+            s.replace("0.38", "-1"),
             s.replace("\"key\": \"Up\"", "\"combo\": []"),
         ] {
             assert!(parse("x", &bad).is_err())

@@ -10,7 +10,7 @@ use crate::{
         input, system,
         window::{self, Event, Point, Window},
     },
-    ui::{self, Hit, Item, paint::Canvas},
+    ui::{self, Hit, Item},
 };
 use std::{
     collections::BTreeMap,
@@ -35,6 +35,8 @@ struct Sequence {
 }
 
 pub struct App {
+    // Drop DirectComposition before destroying its HWND.
+    gpu: Option<Box<ui::gpu::Surface>>,
     pub win: Window,
     pub cfg: Config,
     pub profile: Profile,
@@ -63,7 +65,6 @@ pub struct App {
     points: BTreeMap<u32, Point>,
     pinch: Option<(f32, f32)>,
     items: Vec<Item>,
-    canvas: Option<Canvas>,
     redraw: bool,
     paused: bool,
     sequence: Option<Sequence>,
@@ -90,6 +91,7 @@ fn caps() -> bool {
 impl App {
     fn state(win: Window, cfg: Config, screen: Screen, screens: Vec<(String, Screen)>) -> Self {
         Self {
+            gpu: None,
             win,
             profile: Profile::default(),
             layouts: layout::builtins(),
@@ -122,7 +124,6 @@ impl App {
             points: BTreeMap::new(),
             pinch: None,
             items: vec![],
-            canvas: None,
             redraw: true,
             paused: false,
             sequence: None,
@@ -306,6 +307,7 @@ impl App {
             }
             Next => self.cycle(true),
             Previous => self.cycle(false),
+            Codex => self.select("codex".into()),
             Mini => self.select("mini".into()),
             Classic => self.select("classic".into()),
             Open => {}
@@ -444,6 +446,7 @@ impl App {
             self.small_mode(),
             self.mode == Mode::Ball,
             self.mode == Mode::Settings,
+            self.cfg.toolbar_height,
         )
     }
     fn paint(&mut self) -> io::Result<()> {
@@ -452,19 +455,14 @@ impl App {
         }
         self.redraw = false;
         let b = self.bounds();
-        if self
-            .canvas
-            .as_ref()
-            .is_none_or(|c| c.w != b.w || c.h != b.h)
-        {
-            self.canvas = None;
-            self.canvas = Some(Canvas::new(b.w, b.h)?);
-        }
         self.items = ui::items(self, b);
-        let mut canvas = self.canvas.take().unwrap();
-        let result = canvas.render(self, &self.items, b);
-        self.canvas = Some(canvas);
-        result
+        let mut surface = match self.gpu.take() {
+            Some(surface) => surface,
+            None => Box::new(ui::gpu::Surface::new(self.win.hwnd)?),
+        };
+        surface.render(self, &self.items, b)?;
+        self.gpu = Some(surface);
+        Ok(())
     }
     fn down(&mut self, id: u32, p: Point, now: Instant) {
         self.sequence = None;
@@ -855,7 +853,7 @@ impl App {
                 self.cancel();
                 self.paused = true;
                 self.restore = None;
-                self.canvas = None;
+                self.gpu = None;
             }
             Event::Lost(id) => {
                 if self.points.contains_key(&id) {
@@ -896,11 +894,17 @@ impl App {
         self.tick(now);
     }
 }
+fn render_error(e: io::Error) -> io::Error {
+    io::Error::other(format!(
+        "GPUI 绘制失败，请检查 Direct3D 11、DirectComposition 和 DirectWrite 是否可用。\n{e}"
+    ))
+}
 pub fn run() -> io::Result<()> {
     let mut a = App::new()?;
-    a.paint()?;
+    a.paint().map_err(render_error)?;
     a.win.show();
     a.schedule();
+    let mut retrying = false;
     let mut msg = MSG::default();
     while !a.exit {
         unsafe {
@@ -918,8 +922,17 @@ pub fn run() -> io::Result<()> {
         }
         if let Err(e) = a.paint() {
             tracing::warn!("绘制失败 {e}");
-            a.canvas = None;
+            // A failed paint drops the old device. Give the display time to
+            // recover once, then report the error instead of looping forever.
+            if retrying {
+                a.cancel();
+                a.save();
+                return Err(render_error(e));
+            }
+            retrying = true;
             a.restore = Some(Instant::now() + ms(1500));
+        } else if a.gpu.is_some() {
+            retrying = false;
         }
         a.schedule();
     }
@@ -928,5 +941,7 @@ pub fn run() -> io::Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
+mod gpu_tests;
 #[cfg(test)]
 mod tests;

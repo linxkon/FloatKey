@@ -62,6 +62,7 @@ pub enum Binding {
     Off,
     Next,
     Previous,
+    Codex,
     Mini,
     Classic,
     Settings,
@@ -70,10 +71,11 @@ pub enum Binding {
     Open,
 }
 impl Binding {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Off,
         Self::Next,
         Self::Previous,
+        Self::Codex,
         Self::Mini,
         Self::Classic,
         Self::Settings,
@@ -86,6 +88,7 @@ impl Binding {
             Self::Off => "关闭",
             Self::Next => "下一布局",
             Self::Previous => "上一布局",
+            Self::Codex => "Codex",
             Self::Mini => "Mini",
             Self::Classic => "Classic",
             Self::Settings => "设置",
@@ -120,6 +123,8 @@ pub struct Config {
     pub hotkey: Shortcut,
     pub low: bool,
     pub auto_small: bool,
+    pub font_percent: i32,
+    pub toolbar_height: i32,
     pub monitors: BTreeMap<String, String>,
 }
 impl Default for Config {
@@ -144,10 +149,12 @@ impl Default for Config {
             threshold: 36,
             space: true,
             erase: true,
-            bindings: [Classic, Mini, Next, Next, Previous, Hide, Reset],
+            bindings: [Classic, Codex, Next, Next, Previous, Hide, Reset],
             hotkey: Shortcut::default(),
             low: false,
             auto_small: true,
+            font_percent: 130,
+            toolbar_height: 56,
             monitors: BTreeMap::new(),
         }
     }
@@ -172,6 +179,8 @@ impl Config {
         v.threshold = v.threshold.clamp(16, 80);
         v.accent %= 4;
         v.radius = v.radius.clamp(0, 18);
+        v.font_percent = v.font_percent.clamp(80, 200);
+        v.toolbar_height = v.toolbar_height.clamp(32, 120);
         for p in v.profiles.values_mut() {
             p.scale = p.scale.clamp(0.5, 1.8);
         }

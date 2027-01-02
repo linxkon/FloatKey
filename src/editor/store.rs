@@ -69,7 +69,7 @@ fn files(dir: &Path) -> Result<Vec<File>> {
             layout::DEFAULTS
                 .iter()
                 .position(|(id, _)| *id == f.id)
-                .unwrap_or(4),
+                .unwrap_or(layout::DEFAULTS.len()),
             f.id.clone(),
         )
     });
@@ -227,6 +227,8 @@ mod tests {
         }
         assert!(new_id("我的键盘-1"));
     }
+    const LINKED: &str = r#"{"name":"Linked","width":0.6,"opacity":1,"rows":[[{"label":"Go","action":"layout:classic"}]]}"#;
+
     #[test]
     fn removal_checks_references_and_preserves_original() {
         let home = std::env::temp_dir().join(format!(
@@ -240,7 +242,7 @@ mod tests {
         let dir = home.join("layouts");
         fs::create_dir_all(&dir).unwrap();
         let standalone = layout::DEFAULTS[0].1;
-        let linked = layout::DEFAULTS[1].1;
+        let linked = LINKED;
         save(&dir, "classic", None, standalone).unwrap();
         assert!(
             archive(&dir, "classic", standalone)
@@ -292,11 +294,11 @@ mod tests {
         ));
         let dir = home.join("layouts");
         fs::create_dir_all(&dir).unwrap();
-        let old = layout::DEFAULTS[0].1;
+        let old = r#"{"name":"Sample","width":0.6,"opacity":1,"rows":[[{"label":"Esc","key": "Escape"}]]}"#;
         save(&dir, "sample", None, old).unwrap();
         assert!(save(&dir, "sample", None, old).is_err());
         assert!(save(&dir, "sample", Some("stale"), old).is_err());
-        assert!(save(&dir, "sample", Some(old), layout::DEFAULTS[1].1).is_err());
+        assert!(save(&dir, "sample", Some(old), LINKED).is_err());
         let updated = old.replace(
             "\"key\": \"Escape\"",
             "\"text\":\"你好\", \"color\":\"#102030\"",
